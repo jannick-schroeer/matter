@@ -27,6 +27,18 @@ public:
         // do nothing by default
     }
 
+    // Called at the start of each time step before contact forces are accumulated.
+    virtual void clear_forces() {
+        force.setZero();
+    }
+
+    // Dynamic rigid bodies override this to integrate with dt and gravity.
+    // Kinematic ObjectGeneral subclasses leave it as a no-op and use move(time).
+    virtual void advance(T delta_time, const TV& gravity) {
+        (void)delta_time;
+        (void)gravity;
+    }
+
     virtual TV v_object(T time, const TV& X_in) const {
         return TV::Zero(); // return zero by default
     }
