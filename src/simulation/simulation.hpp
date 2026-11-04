@@ -22,6 +22,7 @@
 
 #include "../objects/object_general.hpp"
 #include "../objects/object_plate.hpp"
+#include "../objects/movable/movable_general.hpp"
 
 
 class Simulation{
@@ -140,6 +141,7 @@ public:
   void computeAvgData(TM& volavg_cauchy, TM& volavg_kirchh, T& Javg);
   void saveParticleData(std::string extra = "");
   void saveForces();
+  void saveRigidBodies();
   void saveGridData(std::string extra = "");
   void createDirectory();
   void advanceStep();
