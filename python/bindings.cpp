@@ -26,6 +26,8 @@
 #include "../src/objects/object_ground_rotated.hpp"
 #include "../src/objects/object_ramp.hpp"
 #include "../src/objects/object_silo.hpp"
+#include "../src/objects/movable/movable_general.hpp"
+#include "../src/objects/movable/movable_box.hpp"
 
 #ifdef USE_VDB
 #include "../src/objects/object_vdb.hpp"
@@ -195,6 +197,46 @@ PYBIND11_MODULE(matter, m) {
         .def(py::init<BC, T, std::string, bool>(),
              py::arg("bc"), py::arg("friction"),
              py::arg("name") = "ramp", py::arg("force_calc") = false);
+
+    py::class_<MovableGeneral, ObjectGeneral>(m, "MovableGeneral")
+        .def_readwrite("center_of_mass", &MovableGeneral::center_of_mass)
+        .def_readwrite("linear_velocity", &MovableGeneral::linear_velocity)
+        .def_readwrite("mass", &MovableGeneral::mass)
+#ifdef THREEDIM
+        .def_readwrite("angular_velocity", &MovableGeneral::angular_velocity)
+        .def_readwrite("angular_torque", &MovableGeneral::angular_torque)
+        .def_readwrite("inertia_tensor", &MovableGeneral::inertia_tensor);
+#else
+        .def_readwrite("orientation", &MovableGeneral::orientation)
+        .def_readwrite("angular_velocity", &MovableGeneral::angular_velocity)
+        .def_readwrite("angular_torque", &MovableGeneral::angular_torque)
+        .def_readwrite("moment_of_inertia", &MovableGeneral::moment_of_inertia);
+#endif
+
+#ifdef THREEDIM
+    py::class_<MovableBox, MovableGeneral>(m, "MovableBox")
+        .def(py::init<BC, T, std::string, bool, TV, TV, T, TM, TV, TV>(),
+             py::arg("bc") = BC::NoSlip, py::arg("friction") = 0.0,
+             py::arg("name") = "movable_box", py::arg("force_calc") = true,
+             py::arg("size") = TV::Ones(), py::arg("center_of_mass") = TV::Zero(),
+             py::arg("mass") = 1,
+             py::arg("inertia_tensor") = TM::Zero(),
+             py::arg("linear_velocity") = TV::Zero(),
+             py::arg("angular_velocity") = TV::Zero())
+        .def_readwrite("size", &MovableBox::size);
+#else
+    py::class_<MovableBox, MovableGeneral>(m, "MovableBox")
+        .def(py::init<BC, T, std::string, bool, TV, TV, T, T, TV, T, T>(),
+             py::arg("bc") = BC::NoSlip, py::arg("friction") = 0.0,
+             py::arg("name") = "movable_box", py::arg("force_calc") = true,
+             py::arg("size") = TV::Ones(), py::arg("center_of_mass") = TV::Zero(),
+             py::arg("mass") = 1,
+             py::arg("moment_of_inertia") = -1,
+             py::arg("linear_velocity") = TV::Zero(),
+             py::arg("angular_velocity") = 0,
+             py::arg("orientation") = 0)
+        .def_readwrite("size", &MovableBox::size);
+#endif
 
 #ifdef THREEDIM
     py::class_<ObjectSilo, ObjectGeneral>(m, "ObjectSilo")
@@ -384,6 +426,9 @@ PYBIND11_MODULE(matter, m) {
         }, py::arg("object"))
         .def("add_object", [](Simulation& self, const ObjectRamp& obj) {
             self.objects.push_back(std::make_unique<ObjectRamp>(obj));
+        }, py::arg("object"))
+        .def("add_object", [](Simulation& self, const MovableBox& obj) {
+            self.objects.push_back(std::make_unique<MovableBox>(obj));
         }, py::arg("object"))
 #ifdef THREEDIM
         .def("add_object", [](Simulation& self, const ObjectSilo& obj) {
