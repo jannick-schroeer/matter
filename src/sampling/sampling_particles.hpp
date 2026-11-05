@@ -5,6 +5,7 @@
 
 #include "../tools.hpp"
 #include "../data_structures.hpp"
+#include "sampling_shapes.hpp"
 #include "../../deps/tph_poisson-0.3/thinks/poisson_disk_sampling/poisson_disk_sampling.h"
 
 #ifdef THREEDIM
@@ -50,6 +51,14 @@
                 T r_point_sq = x*x + z*z;
                 if (r_point_sq < r_surface_sq){
                     samples.push_back(square_samples[p]);
+                }
+            }
+        }
+        //////// Parabolic mound
+        else if (crop_to_shape == 3){
+            for (const auto& point : square_samples){
+                if (insideMound(point, Lx, Ly, Lz)){
+                    samples.push_back(point);
                 }
             }
         }
@@ -101,6 +110,14 @@
                 T y_gate = height + 100*(xp-Lx)*(xp-Lx) - 0.5*sim.dx;
                 if (square_samples[p][1] < y_gate){
                     samples.push_back(square_samples[p]);
+                }
+            }
+        }
+        //////// Parabolic mound
+        else if (crop_to_shape == 3){
+            for (const auto& point : square_samples){
+                if (insideMound(point, Lx, Ly, 0)){
+                    samples.push_back(point);
                 }
             }
         }

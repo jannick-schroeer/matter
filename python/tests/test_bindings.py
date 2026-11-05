@@ -200,6 +200,26 @@ def test_sample_particles_is_deterministic_given_a_seed():
         assert list(a) == pytest.approx(list(b))
 
 
+def _assert_mound_shape(sim):
+    positions = sim.particles.get_positions()
+    assert len(positions) == sim.Np > 0
+    x = (positions[:, 0] - sim.Lx / 2) / (sim.Lx / 2)
+    radius_squared = x**2
+    if DIM == 3:
+        z = (positions[:, 2] - sim.Lz / 2) / (sim.Lz / 2)
+        radius_squared += z**2
+    assert np.all(radius_squared <= 1.0 + 1e-12)
+    assert np.all(positions[:, 1] <= sim.Ly * (1.0 - radius_squared) + 1e-12)
+    assert np.max(positions[:, 1]) > sim.Ly * 0.5
+
+
+def test_sample_particles_mound_preset():
+    sim = matter.Simulation()
+    _set_domain(sim, Lx=2.0, Ly=1.0, Lz=2.0)
+    matter.sample_particles(sim, 0.05, crop_to_shape=3, seed=5)
+    _assert_mound_shape(sim)
+
+
 def test_sample_particles_multi_populates_start_indices():
     sim = matter.Simulation()
     origins = [vec(0, 0), vec(2, 0)]
@@ -231,6 +251,15 @@ def test_regular_sample_particles_populates_fields_within_domain():
     for pos in sim.particles.x:
         for d in range(DIM):
             assert -1e-9 <= pos[d] <= upper[d] + 1e-9
+
+
+def test_regular_sample_particles_mound_preset():
+    sim = matter.Simulation()
+    _set_domain(sim, Lx=2.0, Ly=1.0, Lz=2.0)
+    sim.rho = 1000
+    sim.dx = 0.05
+    matter.regular_sample_particles(sim, crop_to_shape=3)
+    _assert_mound_shape(sim)
 
 
 def test_regular_sample_particles_multi_populates_particles():

@@ -5,6 +5,7 @@
 
 #include "../tools.hpp"
 #include "../data_structures.hpp"
+#include "sampling_shapes.hpp"
 
 template <typename S>
 #ifdef THREEDIM
@@ -73,6 +74,14 @@ void regularSampleParticles(S& sim, T ppc = 4, unsigned int crop_to_shape = 0)
             }
         }
     }
+    //////// Parabolic mound
+    else if (crop_to_shape == 3){
+        for (const auto& point : square_samples){
+            if (insideMound(point, Lx, Ly, Lz)){
+                samples.push_back(point);
+            }
+        }
+    }
 
     else{
         debug("    No shape specified, using just a square.");
@@ -123,6 +132,14 @@ void regularSampleParticles(S& sim, T ppc = 4, unsigned int crop_to_shape = 0)
             T y_gate = height + 100 * (xp - Lx) * (xp - Lx) - 0.5 * sim.dx;
             if (square_samples[p][1] < y_gate){
                 samples.push_back(square_samples[p]);
+            }
+        }
+    }
+    //////// Parabolic mound
+    else if (crop_to_shape == 3){
+        for (const auto& point : square_samples){
+            if (insideMound(point, Lx, Ly, 0)){
+                samples.push_back(point);
             }
         }
     }

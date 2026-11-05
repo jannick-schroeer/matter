@@ -163,9 +163,11 @@ PYBIND11_MODULE(matter, m) {
         .def_readwrite("st", &ObjectBoxRotated::st);
 
     py::class_<ObjectBump, ObjectGeneral>(m, "ObjectBump")
-        .def(py::init<BC, T, std::string, bool>(),
+        .def(py::init<BC, T, std::string, bool, T, T, T>(),
              py::arg("bc"), py::arg("friction"),
-             py::arg("name") = "bump", py::arg("force_calc") = false);
+             py::arg("name") = "bump", py::arg("force_calc") = false,
+             py::arg("height") = 0.0475, py::arg("steepness") = 25.0,
+             py::arg("center_x") = 0.43);
 
     py::class_<ObjectCurve, ObjectGeneral>(m, "ObjectCurve")
         .def(py::init<BC, T, std::string, bool>(),

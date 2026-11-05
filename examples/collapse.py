@@ -1,81 +1,81 @@
-# Copyright (C) 2026 Lars Blatny. Released under GPL-3.0 license.
+# Copyright (C) 2026 Lars Blatny. Released under GPL-3.0 license.  # Identifies the file's copyright and its reuse license.
 
-import numpy as np
-import matter
+import numpy as np  # Supplies numerical functions/constants used to define gravity and material parameters.
+import matter  # Loads the project's simulation API, models, particles, and boundary/object classes.
 
-DIM = matter.Simulation().dim
+DIM = matter.Simulation().dim  # Reads the spatial dimension (2D or 3D) used by this build.
 def vec(x=0.0, y=0.0, z=0.0):
-    return [x, y, z][:DIM]
+    return [x, y, z][:DIM]  # Makes a vector with exactly DIM components, dropping z for a 2D build.
 
-sim = matter.Simulation()
+sim = matter.Simulation()  # Creates the simulation and its default settings/state.
 
-sim.initialize(True, "output/", "collapse")
+sim.initialize(True, "output/", "collapse")  # Enables file output and sets its directory and run-name prefix.
 
-sim.save_grid = True
-sim.end_frame = 20      # last frame to simulate
-sim.fps = 10             # frames per second
-sim.n_threads = 8        # number of threads in parallel
-sim.cfl = 0.5             # CFL constant, typically around 0.5
-sim.flip_ratio = -0.95   # (A)PIC-(A)FLIP ratio in [-1,1].
+sim.save_grid = True  # Writes grid data as well as the usual simulation output.
+sim.end_frame = 20  # Stops the run at frame 20; together with fps this sets the simulated duration.
+sim.fps = 10  # Sets the number of frames per simulated second (20 frames means 2 seconds).
+sim.n_threads = 8  # Requests up to eight CPU threads for parallel simulation work.
+sim.cfl = 0.5  # Sets the CFL stability factor used to choose the simulation time step.
+sim.flip_ratio = -0.95  # Selects the negative-ratio AFLIP/APIC transfer mode; -0.95 strongly favors AFLIP over PIC.
 
-sim.calculate_energy = True   # saves energy on each particle
+sim.calculate_energy = True  # Computes and stores energy values for particles during the run.
 
-sim.use_sparse = False   # recommended to use True for 3D problems
+sim.use_sparse = False  # Uses the regular grid; sparse grids are intended for 3D and are not used in this example.
 
 # INITIALIZE ELASTICITY
-sim.elastic_model = matter.ElasticModel.Hencky
-sim.E = 1e6      # Young's modulus (Pa)
-sim.nu = 0.3     # Poisson's ratio (-)
-sim.rho = 1000   # Density (kg/m3)
+sim.elastic_model = matter.ElasticModel.Hencky  # Chooses the Hencky strain-based elastic constitutive model.
+sim.E = 1e6  # Sets Young's modulus in pascals; larger values make the material stiffer.
+sim.nu = 0.3  # Sets Poisson's ratio (unitless), controlling lateral strain under loading.
+sim.rho = 1000  # Sets material density in kg/m^3, affecting mass and inertia.
 
 # GRAVITY ANGLE [default: gravity is 0]
 # Note: sim.gravity is read as a *copy*, so item assignment (sim.gravity[0] = ...) would
 # raise instead of persisting - always assign the whole vector at once, which invokes the
 # real setter. vec() zero-pads to match the build's dimension (2D or 3D).
-theta_deg = 0   # angle in degrees of gravity vector
-theta = theta_deg * np.pi / 180
-sim.gravity = vec(9.81 * np.sin(theta), -9.81 * np.cos(theta))
+theta_deg = 0  # Sets the direction angle of gravity in degrees; zero points gravity straight down.
+theta = theta_deg * np.pi / 180  # Converts the angle from degrees to radians for NumPy's trig functions.
+sim.gravity = vec(9.81 * np.sin(theta), -9.81 * np.cos(theta))  # Assigns the full gravity-acceleration vector in m/s^2.
 
 # INITIAL PARTICLE POSITIONS
-sim.Lx = 1
-sim.Ly = 1
-k_rad = 0.01
+sim.Lx = 1  # Sets the initial material/domain extent along x, in simulation length units (here metres).
+sim.Ly = 1  # Sets the initial material/domain extent along y.
+k_rad = 0.01  # Sets the particle sampling radius/spacing scale passed to the sampler.
 if DIM == 3:
-    sim.Lz = 0.2
-matter.sample_particles(sim, k_rad)
+    sim.Lz = 0.2  # Sets the initial extent along z only when this is a 3D build.
+matter.sample_particles(sim, k_rad, crop_to_shape=3)  # Samples the domain as a parabolic mound (3D dome in 3D builds).
 
 # OPTIONAL: CHANGE INITIAL PARTICLE POSITIONS
-positions = sim.particles.get_positions()
-positions[:, 0] -= 0.5 * sim.Lx
-positions[:, 1] += 0.5 * sim.dx
+positions = sim.particles.get_positions()  # Gets particle coordinates as a NumPy array copy with shape (count, DIM).
+positions[:, 0] -= 0.5 * sim.Lx  # Shifts every particle left by half the x extent, centering the material around x=0.
+positions[:, 1] += 0.5 * sim.dx  # Raises every particle by half a grid cell to adjust its initial vertical placement.
 if DIM == 3:
-    positions[:, 2] -= 0.5 * sim.Lz
-sim.particles.set_positions(positions)
+    positions[:, 2] -= 0.5 * sim.Lz  # Centers the material around z=0 in a 3D build.
+sim.particles.set_positions(positions)  # Writes the modified coordinates back to the simulation particles.
 
 # OPTIONAL: INITIAL PARTICLE VELOCITIES
-# sim.particles.set_velocities(...)
+# sim.particles.set_velocities(...)  # Optional: replace ... with an (particle_count, DIM) array of starting velocities.
 
 # OBJECTS AND TERRAINS
-sim.add_plate(matter.ObjectPlate(0, matter.PlateType.bottom, matter.BC.NoSlip))
-sim.add_plate(matter.ObjectPlate(0, matter.PlateType.left, matter.BC.SlipFree))
+sim.add_plate(matter.ObjectPlate(0, matter.PlateType.bottom, matter.BC.NoSlip))  # Adds a bottom wall at coordinate 0 with no-slip contact.
+sim.add_plate(matter.ObjectPlate(0, matter.PlateType.left, matter.BC.SlipFree))  # Adds a left wall at coordinate 0 with frictionless/slip-free contact.
 
-box_friction = 0.2   # Friction coefficient for object
-box_force = True     # Calculate force on object (can slow down simulation)
-box_L = vec(0.2, 0.2, 0.2)
-box_c = vec(1, 0.1, 0)
-box_v = vec()        # Imposed velocity of object
+box_friction = 0.2  # Sets the object's friction coefficient for contact with particles.
+box_force = True  # Enables force calculation/reporting for this object; this adds computation.
+box_L = vec(0.2, 0.2, 0.2)  # Sets the box's full side lengths along each active axis.
+box_c = vec(1, 0.1, 0)  # Sets the box center position in each active dimension.
+box_v = vec()  # Sets the imposed object velocity to zero in every active dimension (a stationary box).
 sim.add_object(matter.ObjectBox(matter.BC.SlipFree, box_friction, "object_box", box_force,
-                                 box_L, box_c, box_v))
+                                 box_L, box_c, box_v))  # Creates and registers the box with contact type, friction, name, force flag, size, center, and velocity.
 
 # PLASTICITY
-sim.plastic_model = matter.PlasticModel.DPVisc   # Viscous model with Drucker-Prager yield surface
+sim.plastic_model = matter.PlasticModel.DPVisc  # Enables the viscous Drucker-Prager plastic yield model.
 
-sim.use_pradhana = True                # Suppress unwanted volume expansion in Drucker-Prager models
-sim.q_prefac = 1.0 / np.sqrt(2.0)    # [default: sqrt(1/2)] Prefactor in def. of q
+sim.use_pradhana = True  # Applies the model's Pradhana volume correction to reduce unwanted volume expansion.
+sim.q_prefac = 1.0 / np.sqrt(2.0)  # Sets the scaling used to calculate q, the deviatoric stress measure.
 
-sim.M = np.tan(30 * np.pi / 180.0)   # Internal friction
-sim.q_cohesion = 0        # Yield surface's intersection of q-axis (Pa), 0 is cohesionless
-sim.visc_exponent = 1     # Exponent in viscous models
-sim.visc_time = 0         # Viscous time parameter
+sim.M = np.tan(30 * np.pi / 180.0)  # Sets Drucker-Prager internal friction using a 30-degree friction angle.
+sim.q_cohesion = 0  # Sets yield-surface cohesion in pascals; zero means cohesionless material.
+sim.visc_exponent = 1  # Sets the exponent governing the rate dependence in the viscous plasticity model.
+sim.visc_time = 0  # Sets the viscous time parameter; zero removes this additional time-scale effect.
 
-sim.simulate()
+sim.simulate()  # Runs the configured simulation through end_frame and writes enabled outputs.

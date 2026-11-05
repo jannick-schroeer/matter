@@ -220,6 +220,8 @@ sim.simulate()
 
 </details>
 
+`sample_particles` and `regular_sample_particles` accept an optional `crop_to_shape` argument. Use `crop_to_shape=3` to initialize particles in a parabolic mound instead of the default rectangular block. The mound fills the domain's x-width and reaches its maximum height at the center; in 3D it also fills the z-width, forming a parabolic dome. Set `Lx`, `Ly` (and `Lz` in 3D) to control its footprint and height.
+
 In the `examples` and `python/examples/` folder, other examples will be archived (if you are using C++, copy the example `.cpp` files into the `src` folder and rename it `mpm.cpp`).
 
 ### Objects and terrains
