@@ -68,12 +68,15 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
         } // end VonMises
 
         else if (plastic_model == PlasticModel::DP){
+            // Drucker-Prager model 
+            // I should understand this part of the code in detail!
 
             // trial stresses
             T p_trial = -K * hencky_trace;
             T q_trial = e_mu_prefac * hencky_deviatoric_norm;
 
             T q_yield = M * p_trial + q_cohesion;
+            // checks if the material yields. M is the friction, p the pressure
 
             // left of tip
             if (q_yield < 1e-10){
