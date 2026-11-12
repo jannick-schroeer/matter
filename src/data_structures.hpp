@@ -24,7 +24,9 @@ public:
       Bmat.resize(Np); std::fill( Bmat.begin(), Bmat.end(), TM::Zero() );
       tau.resize(Np); std::fill( tau.begin(), tau.end(), TM::Zero() );
 
-      Ed.resize(Np); std::fill( Ed.begin(), Ed.end(), 0.0 ); 
+      Ed.resize(Np); std::fill( Ed.begin(), Ed.end(), 0.0 );
+      wetness.resize(Np); std::fill( wetness.begin(), wetness.end(), 0.0 );
+
   }
 
   std::vector<TV> x;
@@ -44,6 +46,8 @@ public:
   std::vector<TM> tau;
 
   std::vector<T> Ed;
+  // between 0 and 1
+  std::vector<T> wetness;
 
   int minx_id;
   int miny_id;

@@ -318,6 +318,7 @@ PYBIND11_MODULE(matter, m) {
         .def_readwrite("cfl_elastic", &Simulation::cfl_elastic)
         .def_readwrite("flip_ratio", &Simulation::flip_ratio)
         .def_readwrite("rho", &Simulation::rho)
+        .def_readwrite("wet", &Simulation::wet)
         .def_readwrite("gravity_time", &Simulation::gravity_time)
         .def_readwrite("Lx", &Simulation::Lx)
         .def_readwrite("Ly", &Simulation::Ly)

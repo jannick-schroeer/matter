@@ -154,6 +154,11 @@ void Simulation::simulate(){
 
     fac_Q = I_ref / (grain_diameter*std::sqrt(rho_s));
 
+    if (wet) {
+        debug("setting particles to wet");
+        std::fill(particles.wetness.begin(), particles.wetness.end(), 1.0);
+    }
+
     if (use_mibf){
         if (plastic_model == PlasticModel::DPMui || plastic_model == PlasticModel::MCCMui){
             std::fill(particles.muI.begin(), particles.muI.end(), mu_1);
