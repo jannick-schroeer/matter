@@ -3,6 +3,7 @@
 #include "simulation.hpp"
 #include "../../deps/tinyply.h"
 #include "../tools.hpp"
+#include "../objects/movable/movable_general.hpp"
 
 void Simulation::saveParticleData(std::string extra){
 
@@ -469,6 +470,28 @@ void Simulation::saveTiming(){
              << runtime_euler              << "\n"   // 4
              << runtime_defgrad            << "\n";  // 5
     timeFile.close();
+}
+
+void Simulation::saveRigidBodies(){
+
+    for (auto& obj : objects){
+        MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get());
+        if (!movable)
+            continue;
+
+        std::ofstream outFile;
+        const std::string path = directory + sim_name + "/rigid_" + movable->name + ".csv";
+
+        if (current_time_step == 0) {
+            outFile.open(path, std::ios::trunc);
+            movable->write_rigid_csv_header(outFile);
+        } else {
+            outFile.open(path, std::ios::app);
+        }
+
+        movable->write_rigid_csv_row(outFile, frame, time);
+        outFile.close();
+    }
 }
 
 void Simulation::saveForces(){

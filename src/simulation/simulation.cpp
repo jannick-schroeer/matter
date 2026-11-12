@@ -205,6 +205,7 @@ void Simulation::simulate(){
         saveInfo();
         saveParticleData();
         saveForces();
+        saveRigidBodies();
     }
 
     // Total runtime of simulation
@@ -230,6 +231,7 @@ void Simulation::simulate(){
             if (save_sim){
                 saveParticleData();
                 saveForces();
+                saveRigidBodies();
                 if (save_grid && !use_sparse) // TODO: save sparse grid data has not been implemented
                     saveGridData();
                 if (save_avg)
@@ -260,7 +262,7 @@ void Simulation::simulate(){
 
 void Simulation::advanceStep(){
 
-    for (auto& obj: objects) obj->force.setZero();
+    for (auto& obj: objects) obj->clear_forces();
     for (auto& obj: plates) obj->force.setZero();
 
     updateDt();
@@ -357,7 +359,11 @@ void Simulation::moveObjects(){
             obj->move(dt, frame_dt, time);
         }
         for (auto& obj : objects) {
-            obj->move(time);
+            obj->move(time);           // kinematic objects (e.g. ObjectBox)
+            obj->advance(dt, gravity); // dynamic rigid bodies (e.g. MovableBox); no-op otherwise
+            if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get())) {
+                movable->resolve_plate_collisions(plates);
+            }
         }
     } // endif
 } // end moveObjects
