@@ -143,6 +143,7 @@ public:
   void saveForces();
   void saveRigidBodies();
   void saveObjectManifest();
+  void resolveObjectCollisions();
   void saveGridData(std::string extra = "");
   void createDirectory();
   void advanceStep();

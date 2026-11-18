@@ -203,7 +203,7 @@ void Simulation::simulate(){
 
     if (save_sim){
         saveInfo();
-        saveParticleData();
+        if (Np > 0) saveParticleData();
         saveForces();
         saveRigidBodies();
         saveObjectManifest();
@@ -230,12 +230,12 @@ void Simulation::simulate(){
             frame++;
             std::cout << "End of frame " << frame << std::endl;
             if (save_sim){
-                saveParticleData();
+                if (Np > 0) saveParticleData();
                 saveForces();
                 saveRigidBodies();
-                if (save_grid && !use_sparse) // TODO: save sparse grid data has not been implemented
+                if (Np > 0 && save_grid && !use_sparse)
                     saveGridData();
-                if (save_avg)
+                if (Np > 0 && save_avg)
                     saveAvgData();
             }
         }
@@ -265,6 +265,15 @@ void Simulation::advanceStep(){
 
     for (auto& obj: objects) obj->clear_forces();
     for (auto& obj: plates) obj->force.setZero();
+
+    if (Np == 0) {
+        dt = max_dt;
+        dt = std::min(dt, frame_dt * (frame + 1) - time);
+        dt = std::min(dt, final_time              - time);
+        dt = std::max(dt, min_dt);
+        moveObjects();
+        return;
+    }
 
     updateDt();
 
@@ -366,8 +375,23 @@ void Simulation::moveObjects(){
                 movable->resolve_plate_collisions(plates);
             }
         }
+        resolveObjectCollisions();
     } // endif
 } // end moveObjects
+
+void Simulation::resolveObjectCollisions(){
+    // Iterate all pairs of movable objects and resolve AABB collisions.
+    // For N objects this is O(N^2) — fine for the typical handful of rigid bodies.
+    for (std::size_t i = 0; i < objects.size(); ++i) {
+        MovableGeneral* a = dynamic_cast<MovableGeneral*>(objects[i].get());
+        if (!a) continue;
+        for (std::size_t j = i + 1; j < objects.size(); ++j) {
+            MovableGeneral* b = dynamic_cast<MovableGeneral*>(objects[j].get());
+            if (!b) continue;
+            a->collide_with(*b);
+        }
+    }
+} // end resolveObjectCollisions
 
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////
