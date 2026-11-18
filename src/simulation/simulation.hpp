@@ -142,6 +142,7 @@ public:
   void saveParticleData(std::string extra = "");
   void saveForces();
   void saveRigidBodies();
+  void saveObjectManifest();
   void saveGridData(std::string extra = "");
   void createDirectory();
   void advanceStep();

@@ -100,6 +100,18 @@ public:
 #endif
     }
 
+    void write_manifest_entry(std::ostream& out) const override {
+        out << "    {\n"
+            << "      \"name\": \"" << name << "\",\n"
+            << "      \"type\": \"box\",\n"
+            << "      \"size\": [" << size(0) << ", " << size(1)
+#ifdef THREEDIM
+            << ", " << size(2)
+#endif
+            << "]\n"
+            << "    }";
+    }
+
     void write_rigid_csv_header(std::ostream& out) const override {
 #ifdef THREEDIM
         out << "frame,time,cx,cy,cz,vx,vy,vz,ox,oy,oz,sx,sy,sz\n";

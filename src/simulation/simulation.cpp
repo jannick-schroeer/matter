@@ -206,6 +206,7 @@ void Simulation::simulate(){
         saveParticleData();
         saveForces();
         saveRigidBodies();
+        saveObjectManifest();
     }
 
     // Total runtime of simulation

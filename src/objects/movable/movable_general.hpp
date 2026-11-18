@@ -230,6 +230,14 @@ public:
     }
 #endif
 
+    // JSON manifest entry written once at frame 0 for identifying movable objects in blender
+    virtual void write_manifest_entry(std::ostream& out) const {
+        out << "    {\n"
+            << "      \"name\": \"" << name << "\",\n"
+            << "      \"type\": \"general\"\n"
+            << "    }";
+    }
+
     // CSV export for Houdini / postprocess (pose only; leaves may append geometry).
     virtual void write_rigid_csv_header(std::ostream& out) const {
 #ifdef THREEDIM

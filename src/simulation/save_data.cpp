@@ -494,6 +494,30 @@ void Simulation::saveRigidBodies(){
     }
 }
 
+void Simulation::saveObjectManifest(){
+    std::vector<MovableGeneral*> movables;
+
+    // Loop over all objects and add them to the manifest
+    for (auto& obj : objects){
+        MovableGeneral* m = dynamic_cast<MovableGeneral*>(obj.get());
+        if (m) movables.push_back(m);
+    }
+
+    if (movables.empty()) return;
+
+    // Write the manifest to a file
+    std::ofstream out(directory + sim_name + "/objects.json");
+    
+    // Manually write the manifest to the file, as we are just writing a array of objects
+    out << "{\n  \"objects\": [\n";
+    for (std::size_t i = 0; i < movables.size(); ++i){
+        movables[i]->write_manifest_entry(out);
+        if (i + 1 < movables.size()) out << ",";
+        out << "\n";
+    }
+    out << "  ]\n}\n";
+}
+
 void Simulation::saveForces(){
 
     for (auto& obj : objects){
