@@ -55,7 +55,7 @@ public:
   bool save_avg = false;
   bool use_mibf = false;
   bool use_basal_friction_field = false; // use basal_friction_field instead of obj->friction
-  bool use_musl = false;
+  bool use_musl = false; // if set to true we use the updated stress in the plasticity projection directly.
   bool use_sparse = false;
   bool calculate_energy = false;
 
@@ -93,6 +93,7 @@ public:
   T nu = 0.3; // Poisson's ratio (3D)
   T stress_tolerance = 1e-5; // only used in some models
   T xi = 0; // softening/hardening parameter
+  bool wet = false;
 
   // Von Mises:
   T q_max = 100;

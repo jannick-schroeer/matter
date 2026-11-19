@@ -6,4 +6,5 @@ deps/
 .pytest_cache/
 __pycache__/
 *.pyc
+.matterVenv/
 output/

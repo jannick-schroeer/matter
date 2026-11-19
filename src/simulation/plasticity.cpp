@@ -1,5 +1,7 @@
 // Copyright (C) 2024 Lars Blatny. Released under GPL-3.0 license.
 
+#include <boost/mpl/assert.hpp>
+
 #include "simulation.hpp"
 #include "../plasticity_helpers/mcc_rma_explicit.hpp"
 #include "../plasticity_helpers/mcc_rma_explicit_onevar.hpp"
@@ -31,11 +33,14 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
     }
 
     else if (plastic_model == PlasticModel::VM || plastic_model == PlasticModel::DP || plastic_model == PlasticModel::DPSoft || plastic_model == PlasticModel::MCC || plastic_model == PlasticModel::VMVisc || plastic_model == PlasticModel::DPVisc || plastic_model == PlasticModel::MCCVisc || plastic_model == PlasticModel::DPMui || plastic_model == PlasticModel::MCCMui){
-
+        // this performs SVD on F
+        // F is dim x dim
         Eigen::JacobiSVD<TM> svd(Fe_trial, Eigen::ComputeFullU | Eigen::ComputeFullV);
         // TV hencky = svd.singularValues().array().log();
         TV hencky = svd.singularValues().array().abs().max(1e-4).log();
+        // hencky_trace messures volume change: positive means it got bigger
         T  hencky_trace = hencky.sum();
+        // messures shearing. Deformation that did not change the volume
         TV hencky_deviatoric = hencky - (hencky_trace / dim) * TV::Ones();
         T  hencky_deviatoric_norm = hencky_deviatoric.norm();
 
@@ -68,24 +73,38 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
         } // end VonMises
 
         else if (plastic_model == PlasticModel::DP){
+            // Drucker-Prager model 
 
             // trial stresses
             T p_trial = -K * hencky_trace;
             T q_trial = e_mu_prefac * hencky_deviatoric_norm;
-
-            T q_yield = M * p_trial + q_cohesion;
+            T p_wetness = particles.wetness[p];
+            // 0.37 is max M decrease when fully wet for now
+            T M_soaked = M * (1 - 0.37 * p_wetness);
+            T q_cohesion_soaked =  q_cohesion * (1 - 0.8 * p_wetness);
+            T q_yield = M_soaked * p_trial + q_cohesion_soaked;
+            // checks if the material yields. M is the friction, p the pressure
 
             // left of tip
+            /*
+             *The tip is not the whole boundary, but it is a point on it.
+             *The yield boundary is the entire line q = M·p + q_cohesion.
+             *The tip is the one point where the line meets q = 0.
+             *The points left to the tip need special handling
+             *as then q_yield < 0 but the effective q_trial >= 0 as it is a vector norm
+             */
             if (q_yield < 1e-10){
+                // Move p and q to the tip exactly to the tip
                 plastic_count++;
 
-                T p_proj = -q_cohesion/M; // larger than p_trial
+                T p_proj = -q_cohesion_soaked/M_soaked; // larger than p_trial
                 hencky = -p_proj/(K*dim) * TV::Ones();
                 particles.F[p] = svd.matrixU() * hencky.array().exp().matrix().asDiagonal() * svd.matrixV().transpose();
 
                 T delta_gamma = d_prefac * hencky_deviatoric_norm;
                 particles.delta_gamma[p] = delta_gamma / dt;
                 eps_pl_dev_inst = (1.0/d_prefac) * delta_gamma;
+                // as we have changed p we must also change the volume.
                 eps_pl_vol_inst = (p_proj-p_trial)/K;
 
                 particles.eps_pl_dev[p] += eps_pl_dev_inst;
@@ -93,6 +112,7 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
                               
             }
             else{ // right of tip
+                // keep p as right of the tip but change q to q_yield
                 T delta_gamma = d_prefac * (hencky_deviatoric_norm - q_yield / e_mu_prefac);
 
                 if (delta_gamma > 0){ // project to yield surface
