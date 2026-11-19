@@ -9,10 +9,10 @@ def vec(x=0.0, y=0.0, z=0.0):
 
 sim = matter.Simulation()  # Creates the simulation and its default settings/state.
 
-sim.initialize(True, "output/", "hill_V2")  # Enables file output and sets its directory and run-name prefix.
+sim.initialize(True, "output/", "hill_w_mObject")  # Enables file output and sets its directory and run-name prefix.
 
 sim.save_grid = True  # Writes grid data as well as the usual simulation output.
-sim.end_frame = 20  # Stops the run at frame 20; together with fps this sets the simulated duration.
+sim.end_frame = 30  # Stops the run at frame 20; together with fps this sets the simulated duration.
 sim.fps = 10  # Sets the number of frames per simulated second (20 frames means 2 seconds).
 sim.n_threads = 8  # Requests up to eight CPU threads for parallel simulation work.
 sim.cfl = 0.5  # Sets the CFL stability factor used to choose the simulation time step.
@@ -63,10 +63,30 @@ sim.add_plate(matter.ObjectPlate(0, matter.PlateType.left, matter.BC.SlipFree)) 
 box_friction = 0.2  # Sets the object's friction coefficient for contact with particles.
 box_force = True  # Enables force calculation/reporting for this object; this adds computation.
 box_L = vec(0.2, 0.2, 0.2)  # Sets the box's full side lengths along each active axis.
-box_c = vec(1, 0.1, 0)  # Sets the box center position in each active dimension.
-box_v = vec()  # Sets the imposed object velocity to zero in every active dimension (a stationary box).
-# sim.add_object(matter.ObjectBox(matter.BC.SlipFree, box_friction, "object_box", box_force,
-                                #  box_L, box_c, box_v))  # Creates and registers the box with contact type, friction, name, force flag, size, center, and velocity.
+box_c = vec(1, 5, 0)  # Sets the box center position in each active dimension.
+box_v = vec()  # Sets the object's initial velocity to zero in every active dimension.
+box_mass = sim.rho * np.prod(box_L)  # Uses the soil density and box volume (area per unit depth in 2D).
+sim.add_object(matter.MovableBox(
+    bc=matter.BC.SlipFree,
+    friction=box_friction,
+    name="mObject",
+    force_calc=box_force,
+    size=box_L,
+    center_of_mass=box_c,
+    mass=box_mass,
+    linear_velocity=box_v,
+))  # Adds a dynamic box that responds to soil contact and is included in visualization output.
+
+sim.add_object(matter.MovableBox(
+    bc=matter.BC.SlipFree,
+    friction=box_friction,
+    name="mObject",
+    force_calc=box_force,
+    size=vec(0.6, 0.6, 0.6),
+    center_of_mass=vec(1.5, 0.3, 0),
+    mass=box_mass,
+    linear_velocity=box_v,
+))  # Adds a dynamic box that responds to soil contact and is included in visualization output.
 
 # PLASTICITY
 sim.plastic_model = matter.PlasticModel.DP   # dry soil: no viscosity yet

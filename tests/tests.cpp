@@ -9,7 +9,34 @@
 #include "../src/objects/object_curve.hpp"
 #include "../src/objects/object_ground.hpp"
 #include "../src/objects/object_ground_rotated.hpp"
+#include "../src/objects/movable/movable_box.hpp"
 
+TEST(MovableVisualizationTest, WritesBoxGeometryAtItsWorldPose) {
+    TV size = TV::Ones();
+    TV center = TV::Zero();
+    center(0) = 2;
+    center(1) = 3;
+#ifdef THREEDIM
+    center(2) = 4;
+#endif
+    MovableBox box(BC::NoSlip, 0, "box", false, size, center);
+    std::ostringstream output;
+    int vertex_offset = 0;
+
+    box.write_obj_geometry(output, vertex_offset);
+
+#ifdef THREEDIM
+    EXPECT_EQ(vertex_offset, 8);
+    EXPECT_NE(output.str().find("v 1.5 2.5 3.5"), std::string::npos);
+    EXPECT_NE(output.str().find("v 2.5 3.5 4.5"), std::string::npos);
+    EXPECT_NE(output.str().find("f 1 4 3 2"), std::string::npos);
+#else
+    EXPECT_EQ(vertex_offset, 4);
+    EXPECT_NE(output.str().find("v 1.5 2.5 0"), std::string::npos);
+    EXPECT_NE(output.str().find("v 2.5 3.5 0"), std::string::npos);
+    EXPECT_NE(output.str().find("f 1 2 3 4"), std::string::npos);
+#endif
+}
 
 TEST(BoundaryTest, AnalyticSlipFree) {
 

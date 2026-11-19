@@ -256,6 +256,8 @@ public:
             << "\n";
     }
 
+    virtual void write_obj_geometry(std::ostream& /*out*/, int& /*vertex_offset*/) const {}
+
 private:
     void apply_plate_contact(const ObjectPlate& plate, int normal_axis, int normal_sign) {
         TV v_plate = TV::Zero();

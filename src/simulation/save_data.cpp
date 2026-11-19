@@ -473,6 +473,15 @@ void Simulation::saveTiming(){
 }
 
 void Simulation::saveRigidBodies(){
+    const std::string obj_path = directory + sim_name + "/movables_f" + std::to_string(frame) + ".obj";
+    std::ofstream obj_file(obj_path);
+    if (!obj_file) {
+        std::cerr << "Could not open movable geometry output: " << obj_path << std::endl;
+        exit = 1;
+        return;
+    }
+    obj_file << std::setprecision(10);
+    int vertex_offset = 0;
 
     for (auto& obj : objects){
         MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get());
@@ -491,7 +500,15 @@ void Simulation::saveRigidBodies(){
 
         movable->write_rigid_csv_row(outFile, frame, time);
         outFile.close();
+
+        movable->write_obj_geometry(obj_file, vertex_offset);
     }
+
+    if (!obj_file) {
+        std::cerr << "Failed while writing movable geometry output: " << obj_path << std::endl;
+        exit = 1;
+    }
+    obj_file.close();
 }
 
 void Simulation::saveForces(){

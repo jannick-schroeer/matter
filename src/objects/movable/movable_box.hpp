@@ -129,6 +129,50 @@ public:
             << "\n";
     }
 
+    void write_obj_geometry(std::ostream& out, int& vertex_offset) const override {
+        out << "g " << name << "\n";
+#ifdef THREEDIM
+        const TV half = (T)0.5 * size;
+        const TV corners[] = {
+            TV(-half(0), -half(1), -half(2)),
+            TV( half(0), -half(1), -half(2)),
+            TV( half(0),  half(1), -half(2)),
+            TV(-half(0),  half(1), -half(2)),
+            TV(-half(0), -half(1),  half(2)),
+            TV( half(0), -half(1),  half(2)),
+            TV( half(0),  half(1),  half(2)),
+            TV(-half(0),  half(1),  half(2))
+        };
+        for (const TV& corner : corners) {
+            const TV world = center_of_mass + corner;
+            out << "v " << world(0) << " " << world(1) << " " << world(2) << "\n";
+        }
+        const int base = vertex_offset + 1;
+        out << "f " << base     << " " << base + 3 << " " << base + 2 << " " << base + 1 << "\n"
+            << "f " << base + 4 << " " << base + 5 << " " << base + 6 << " " << base + 7 << "\n"
+            << "f " << base     << " " << base + 1 << " " << base + 5 << " " << base + 4 << "\n"
+            << "f " << base + 1 << " " << base + 2 << " " << base + 6 << " " << base + 5 << "\n"
+            << "f " << base + 2 << " " << base + 3 << " " << base + 7 << " " << base + 6 << "\n"
+            << "f " << base + 3 << " " << base     << " " << base + 4 << " " << base + 7 << "\n";
+        vertex_offset += 8;
+#else
+        const T cosine = std::cos(orientation);
+        const T sine = std::sin(orientation);
+        const T half_x = (T)0.5 * size(0);
+        const T half_y = (T)0.5 * size(1);
+        const T local_x[] = {-half_x, half_x, half_x, -half_x};
+        const T local_y[] = {-half_y, -half_y, half_y, half_y};
+        for (int i = 0; i < 4; ++i) {
+            const T x = center_of_mass(0) + cosine * local_x[i] - sine * local_y[i];
+            const T y = center_of_mass(1) + sine * local_x[i] + cosine * local_y[i];
+            out << "v " << x << " " << y << " 0\n";
+        }
+        const int base = vertex_offset + 1;
+        out << "f " << base << " " << base + 1 << " " << base + 2 << " " << base + 3 << "\n";
+        vertex_offset += 4;
+#endif
+    }
+
 private:
     static T default_moment_of_inertia(T mass_in, const TV& size_in) {
         // Rectangle about center of mass: I_z = m (Lx^2 + Ly^2) / 12
