@@ -2,6 +2,10 @@
 
 import numpy as np  # Supplies numerical functions/constants used to define gravity and material parameters.
 import matter  # Loads the project's simulation API, models, particles, and boundary/object classes.
+import os
+import shutil
+import subprocess
+from pathlib import Path
 
 DIM = matter.Simulation().dim  # Reads the spatial dimension (2D or 3D) used by this build.
 def vec(x=0.0, y=0.0, z=0.0):
@@ -102,3 +106,19 @@ sim.M = np.tan(phi_deg * np.pi / 180.0)      # M = 0.577
 sim.q_cohesion = 1e3                         # 10 kPa
 
 sim.simulate()  # Runs the configured simulation through end_frame and writes enabled outputs.
+
+blender = os.environ.get("BLENDER_EXECUTABLE") or shutil.which("blender")
+if blender is None:
+    raise RuntimeError(
+        "Blender was not found on PATH. Install Blender or set BLENDER_EXECUTABLE "
+        "to its executable path to generate postprocess/visualize.blend."
+    )
+
+project_root = Path(__file__).resolve().parents[1]
+blender_script = project_root / "postprocess" / "create_blender_scene.py"
+output_directory = Path.cwd() / "output" / "hill_w_mObject"
+subprocess.run(
+    [blender, "--background", "--python", str(blender_script), "--", str(output_directory)],
+    cwd=project_root,
+    check=True,
+)

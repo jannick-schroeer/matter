@@ -257,7 +257,9 @@ The directory to save the output data is specified by the user in the setup file
 Particle data is saved as **binary PLY-files** (using [tinyply](https://github.com/ddiakopoulos/tinyply)) with the format (`particles_fX.ply`) where X represents the frame number (from 0 to `end_frame` as specified by the user). 
 Optionally, if `save_grid = true`, the grid data is saved as `grid_fX.ply`.    
 
-We recommend [SideFX's Houdini](https://www.sidefx.com) for visualization the particle data. In the file `visualize.hipnc` in the `postprocess` directory, we show how to make a simple visualization of the data. Movable boxes are exported as a merged, animated `movables_f#.obj` sequence alongside the particle frames. To add them to the visualization, open `visualize.hipnc` and run `postprocess/import_movable_objects.py` from Houdini's Python Source Editor; the script adds one File SOP for all movable boxes. Some simple post-processing can also be done directly in Houdini.
+We recommend [SideFX's Houdini](https://www.sidefx.com) for visualizing particle data. In the file `visualize.hipnc` in the `postprocess` directory, we show a simple visualization of the data. Movable boxes are exported as animated `movables_f#.obj` frames alongside the particle frames. To add them to the Houdini visualization, run `postprocess/import_movable_objects.py` from Houdini's Python Source Editor.
+
+The `examples/hill_V2.py` example also generates `postprocess/visualize.blend` after the simulation finishes. It includes the movable-object, particle, and active grid-node frames, and requires Blender to be available on `PATH` (or its executable to be set in `BLENDER_EXECUTABLE`). Some simple post-processing can also be done directly in Houdini.
 PLY files can also be easily read by Python. This is shown in the file `load_ply.py` which can be found in the `postprocess` directory.   
 
 If forces are measured on objects, this will be saved as `force_<name-of-object>.csv` where each line contains (time, Fx, Fy(, Fz)) for each frame.
