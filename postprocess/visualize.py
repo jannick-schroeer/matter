@@ -25,6 +25,7 @@ class Visualizer:
     # Object names
     points_object_name = "MatterParticles"
     instance_object_name = "MatterParticleInstance"
+    box_object_name = "MatterBox"
 
     # Display settings
     particle_radius = 0.012
