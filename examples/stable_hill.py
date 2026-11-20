@@ -5,7 +5,6 @@ from pathlib import Path
 import matter
 import numpy as np
 
-wet = True  # Set to True to use wet soil parameters, False for dry soil.
 
 def load_ply_positions(path):
     with path.open("rb") as ply_file:
@@ -57,7 +56,7 @@ if sim.dim != 2:
 
 sim.initialize(True, "output/", "stable_hill")
 sim.save_grid = True
-sim.end_frame = 20
+sim.end_frame = 70
 sim.fps = 10
 sim.n_threads = 8
 sim.cfl = 0.5
@@ -69,21 +68,23 @@ sim.elastic_model = matter.ElasticModel.Hencky
 sim.E = 5e7
 sim.nu = 0.3
 sim.rho = 1800
-if wet:
-    sim.rho = 2000
+sim.rain = True
+sim.rain_rate = 5
+sim.rain_penetration_depth = 1
+sim.rain_diffusion_rate = 1e-1
+# if wet:
+#     sim.rho = 2000
 sim.gravity = [0, -9.81]
 
 sim.Lx = 2
 sim.Ly = 2
 matter.sample_particles(sim, 0.01, crop_to_shape=3)
 
-source_path = Path("levelsets/particles_f20.ply")
+source_path = Path("levelsets/hill_stable_when_dry.ply")
 positions = load_ply_positions(source_path)
-if positions.shape != (sim.Np, sim.dim):
-    raise RuntimeError(
-        f"Particle count mismatch: sampled {sim.Np}, loaded {len(positions)} "
-        f"from {source_path}"
-    )
+
+sim.Np = len(positions)
+sim.particles = matter.Particles(sim.Np)
 sim.particles.set_positions(positions)
 
 sim.add_plate(matter.ObjectPlate(0, matter.PlateType.bottom, matter.BC.NoSlip))
@@ -95,11 +96,11 @@ sim.q_prefac = 1.0 / np.sqrt(2.0)
 sim.M = np.tan(np.radians(30))
 sim.q_cohesion = 1e3
 
-if wet:
-
-    # PLASTICITY (still Drucker-Prager, tuned for wet soil)
-    sim.M = np.tan(np.radians(20))
-    sim.q_cohesion = 200
+# if wet:
+#
+#     # PLASTICITY (still Drucker-Prager, tuned for wet soil)
+#     sim.M = np.tan(np.radians(20))
+#     sim.q_cohesion = 200
 
 
 sim.simulate()
