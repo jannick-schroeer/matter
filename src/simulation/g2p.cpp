@@ -24,6 +24,7 @@ void Simulation::G2P(){
             TV xp = particles.x[p];
             TV vp    = TV::Zero();
             TV flipp = TV::Zero();
+            T wetness_change_p = 0;
             TM Bp    = TM::Zero();
             TM v_grad = TM::Zero();
             unsigned int i_base = std::floor((xp(0)-grid.xc)*one_over_dx) - 1; // the subtraction of one is valid for both quadratic and cubic splines
@@ -54,6 +55,9 @@ void Simulation::G2P(){
 
                         vp += grid.v[ind(i,j,k)] * weight;
                         v_grad += grid.v[ind(i,j,k)] * weight_grad.transpose();
+                        if (rain) {
+                            wetness_change_p += (grid.wetness[ind(i,j,k)] - grid.wetness_old[ind(i,j,k)]) * weight;
+                        }
                         if (flip_ratio < 0){ // APIC
                             TV posdiffvec = TV::Zero();
                             posdiffvec(0) = xi-xp(0);
@@ -73,6 +77,9 @@ void Simulation::G2P(){
 
                     vp += grid.v[ind(i,j)] * weight;
                     v_grad += grid.v[ind(i,j)] * weight_grad.transpose();
+                    if (rain) {
+                        wetness_change_p += (grid.wetness[ind(i,j)] - grid.wetness_old[ind(i,j)]) * weight;
+                    }
                     if (flip_ratio < 0){ // APIC
                         TV posdiffvec = TV::Zero();
                         posdiffvec(0) = xi-xp(0);
@@ -86,6 +93,25 @@ void Simulation::G2P(){
                 } // end loop j
             } // end loop i
             particles.pic[p] = vp;
+            if (rain) {
+                // by clamping we might gain or loose overall wetness. If there are problems this should be observed
+                T updated_wetness= particles.wetness[p] + wetness_change_p;
+                if (updated_wetness < 0.0) {
+#ifdef WARNINGS
+                    debug("rain: Wetness increased by clamping a negative value");
+#endif
+                    particles.wetness[p] = 0.0;
+                }
+                else if (updated_wetness > 1.0) {
+#ifdef WARNINGS
+                    debug("rain: Wetness decreased by clamping values > 1");
+#endif
+                    particles.wetness[p] = 1.0;
+                }
+                else {
+                    particles.wetness[p] = updated_wetness;
+                }
+            }
             if (flip_ratio < 0){ // APIC
                 particles.Bmat[p] = Bp;
             }
