@@ -105,6 +105,15 @@ void Simulation::saveParticleData(std::string extra){
         0);
     #endif
 
+    file.add_properties_to_element(
+        "vertex",
+        { "wetness" },
+        type,
+        particles.wetness.size(),
+        reinterpret_cast<uint8_t*>(particles.wetness.data()),
+        tinyply::Type::INVALID,
+        0);
+
         file.add_properties_to_element(
         "vertex",
         { "p" },

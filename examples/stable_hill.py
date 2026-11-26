@@ -56,7 +56,7 @@ if sim.dim != 2:
 
 sim.initialize(True, "output/", "stable_hill")
 sim.save_grid = True
-sim.end_frame = 20
+sim.end_frame = 70
 sim.fps = 10
 sim.n_threads = 8
 sim.cfl = 0.5
@@ -68,7 +68,10 @@ sim.elastic_model = matter.ElasticModel.Hencky
 sim.E = 5e7
 sim.nu = 0.3
 sim.rho = 1800
-sim.wet = True
+sim.rain = True
+sim.rain_rate = 5
+sim.rain_penetration_depth = 1
+sim.rain_diffusion_rate = 1e-1
 # if wet:
 #     sim.rho = 2000
 sim.gravity = [0, -9.81]

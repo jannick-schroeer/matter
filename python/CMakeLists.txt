@@ -19,6 +19,7 @@ pybind11_add_module(matter
                ../src/simulation/deformation_update.cpp
                ../src/simulation/plasticity.cpp
                ../src/simulation/p2g.cpp
+               ../src/simulation/water_interaction.cpp
                ../src/simulation/g2p.cpp
                ../src/simulation/explicit_euler_update.cpp
                ../src/simulation/boundary_collision.cpp

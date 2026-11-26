@@ -27,6 +27,7 @@ if (USE_VDB)
       ../src/simulation/plasticity.cpp
       ../src/simulation/p2g.cpp
       ../src/simulation/g2p.cpp
+      ../src/simulation/water_interaction.cpp
       ../src/simulation/explicit_euler_update.cpp
       ../src/simulation/boundary_collision.cpp
       ../src/simulation/update_dt.cpp
@@ -66,6 +67,7 @@ else (USE_VDB)
       ../src/simulation/plasticity.cpp
       ../src/simulation/p2g.cpp
       ../src/simulation/g2p.cpp
+      ../src/simulation/water_interaction.cpp
       ../src/simulation/explicit_euler_update.cpp
       ../src/simulation/boundary_collision.cpp
       ../src/simulation/update_dt.cpp

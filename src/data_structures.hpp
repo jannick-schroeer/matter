@@ -46,8 +46,15 @@ public:
   std::vector<TM> tau;
 
   std::vector<T> Ed;
-  // between 0 and 1
+  /**
+   * Particle wetness (between 0 and 1).
+  */
   std::vector<T> wetness;
+
+  /**
+  * Stores the highest y-coordinate of a particles per grid-column.
+  */
+  std::vector<T> column_top;
 
   int minx_id;
   int miny_id;
@@ -70,6 +77,17 @@ public:
     std::vector<TV> force;
     std::vector<T> mass;
     std::vector<T> friction;
+    /**
+     * the actual wetness of every node. Between 0 and 1.
+     */
+    std::vector<T> wetness;
+
+    /**
+     * Holds the old wetness values.
+     * Will be temporarily used to hold new wetness values in Simulation::diffuseWater().
+     * However, at the end of the function we swap wetness and wetness_old thus restoring the invariant.
+     */
+    std::vector<T> wetness_old;
     T xc;
     T yc;
     #ifdef THREEDIM
