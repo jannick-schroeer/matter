@@ -7,6 +7,9 @@
 void Simulation::G2P(){
 
     unsigned int plastic_count = 0;
+    T clamp_added = 0;
+    T clamp_removed = 0;
+    unsigned long long clamp_below_count = 0, clamp_above_count = 0;
 
     #ifdef WARNINGS
         debug("G2P");
@@ -16,7 +19,7 @@ void Simulation::G2P(){
     std::fill( particles.flip.begin(), particles.flip.end(), TV::Zero() );
     std::fill( particles.Bmat.begin(), particles.Bmat.end(), TM::Zero() );
 
-    #pragma omp parallel num_threads(n_threads) reduction(+:plastic_count)
+    #pragma omp parallel num_threads(n_threads) reduction(+:plastic_count,clamp_added,clamp_removed,clamp_below_count,clamp_above_count)
     {
 
         #pragma omp for nowait
@@ -24,7 +27,17 @@ void Simulation::G2P(){
             TV xp = particles.x[p];
             TV vp    = TV::Zero();
             TV flipp = TV::Zero();
-            T wetness_change_p = 0;
+            T wetness_up = 0, wetness_down = 0, wetness_delta = 0;
+            auto transfer_wetness = [&](unsigned int index, T weight) {
+                T old = grid.wetness_old[index];
+                T current = grid.wetness[index];
+                T delta = current - old;
+                wetness_delta += weight * delta;
+                if (delta > 0)
+                    wetness_up += weight * delta / std::max(T(1) - old, T(1e-12));
+                else if (delta < 0)
+                    wetness_down += weight * (-delta) / std::max(old, T(1e-12));
+            };
             TM Bp    = TM::Zero();
             TM v_grad = TM::Zero();
             unsigned int i_base = std::floor((xp(0)-grid.xc)*one_over_dx) - 1; // the subtraction of one is valid for both quadratic and cubic splines
@@ -56,7 +69,7 @@ void Simulation::G2P(){
                         vp += grid.v[ind(i,j,k)] * weight;
                         v_grad += grid.v[ind(i,j,k)] * weight_grad.transpose();
                         if (rain) {
-                            wetness_change_p += (grid.wetness[ind(i,j,k)] - grid.wetness_old[ind(i,j,k)]) * weight;
+                            transfer_wetness(ind(i,j,k), weight);
                         }
                         if (flip_ratio < 0){ // APIC
                             TV posdiffvec = TV::Zero();
@@ -78,7 +91,7 @@ void Simulation::G2P(){
                     vp += grid.v[ind(i,j)] * weight;
                     v_grad += grid.v[ind(i,j)] * weight_grad.transpose();
                     if (rain) {
-                        wetness_change_p += (grid.wetness[ind(i,j)] - grid.wetness_old[ind(i,j)]) * weight;
+                        transfer_wetness(ind(i,j), weight);
                     }
                     if (flip_ratio < 0){ // APIC
                         TV posdiffvec = TV::Zero();
@@ -95,17 +108,17 @@ void Simulation::G2P(){
             particles.pic[p] = vp;
             if (rain) {
                 // by clamping we might gain or loose overall wetness. If there are problems this should be observed
-                T updated_wetness= particles.wetness[p] + wetness_change_p;
+                T old_wetness = particles.wetness[p];
+                T updated_wetness = rain_g2p == WetnessG2P::AdditiveDelta ? old_wetness + wetness_delta :
+                    old_wetness + wetness_up * (1 - old_wetness) - wetness_down * old_wetness;
                 if (updated_wetness < 0.0) {
-#ifdef WARNINGS
-                    debug("rain: Wetness increased by clamping a negative value");
-#endif
+                    ++clamp_below_count;
+                    clamp_added -= updated_wetness;
                     particles.wetness[p] = 0.0;
                 }
                 else if (updated_wetness > 1.0) {
-#ifdef WARNINGS
-                    debug("rain: Wetness decreased by clamping values > 1");
-#endif
+                    ++clamp_above_count;
+                    clamp_removed += updated_wetness - 1;
                     particles.wetness[p] = 1.0;
                 }
                 else {
@@ -130,6 +143,11 @@ void Simulation::G2P(){
         } // end loop p
 
     } // end omp paralell
+
+    wetness_clamp_added += clamp_added;
+    wetness_clamp_removed += clamp_removed;
+    wetness_clamp_below_count += clamp_below_count;
+    wetness_clamp_above_count += clamp_above_count;
 
     if (!reduce_verbose && !use_musl)
         debug("               Proj: ", plastic_count, " / ", Np);

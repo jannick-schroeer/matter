@@ -63,6 +63,13 @@ PYBIND11_MODULE(matter, m) {
 #endif
 
     // ---------------- Enums ----------------
+    py::enum_<WetnessTransport>(m, "WetnessTransport")
+        .value("Vertical", WetnessTransport::Vertical)
+        .value("Diffuse", WetnessTransport::Diffuse);
+    py::enum_<WetnessG2P>(m, "WetnessG2P")
+        .value("Relative", WetnessG2P::Relative)
+        .value("AdditiveDelta", WetnessG2P::AdditiveDelta);
+
     py::enum_<PlateType>(m, "PlateType")
         .value("top", PlateType::top)
         .value("bottom", PlateType::bottom)
@@ -322,6 +329,9 @@ PYBIND11_MODULE(matter, m) {
         .def_readwrite("rain", &Simulation::rain)
         .def_readwrite("rain_rate", &Simulation::rain_rate)
         .def_readwrite("rain_diffusion_rate", &Simulation::rain_diffusion_rate)
+        .def_readwrite("rain_transport", &Simulation::rain_transport)
+        .def_readwrite("rain_substeps", &Simulation::rain_substeps)
+        .def_readwrite("rain_g2p", &Simulation::rain_g2p)
         .def_readwrite("rain_penetration_depth", &Simulation::rain_penetration_depth)
         .def_readwrite("gravity_time", &Simulation::gravity_time)
         .def_readwrite("Lx", &Simulation::Lx)

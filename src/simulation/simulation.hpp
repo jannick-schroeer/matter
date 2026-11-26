@@ -24,6 +24,9 @@
 #include "../objects/object_plate.hpp"
 
 
+enum class WetnessTransport { Vertical, Diffuse };
+enum class WetnessG2P { Relative, AdditiveDelta };
+
 class Simulation{
 public:
   Simulation();
@@ -95,30 +98,70 @@ public:
 
   // begin rain parameters
   /**
-     * Whether rain is enabled.
-     *
-     * At the beginning of each simulation step, surface particles gain wetness
-     * according to `rain_rate`. A particle is considered near the surface if it
-     * lies within `rain_penetration_depth` of the highest particle (y-coord) in its
-     * horizontal column (x in 2D; x-z in 3D).
-     *
-     * Particle wetness is then transferred to the grid, where it spreads
-     * according to `rain_diffusion_rate`.
+   * Whether rain is enabled.
+   *
+   * At the beginning of each simulation step, surface particles gain wetness
+   * according to `rain_rate`. A particle is considered near the surface if it
+   * lies within `rain_penetration_depth` of the highest particle (y-coord) in its
+   * horizontal column (x in 2D; x-z in 3D).
+   *
+   * Particle wetness is then transferred to the grid, where it spreads
+   * according to `rain_diffusion_rate`.
    */
   bool rain = false;
   /**
-   * The rate with which it rains. Affects how fast particles at the surface get wet.
+   * Rain intensity: wetness added per second to particles at the surface
+   * (each step adds rain_rate * dt, capped at 1).
+   *
+   * Raising it generally wets the surface faster; its effect on the pattern
+   * also depends on transport and saturation.
    */
   T rain_rate = 1.0;
+
   /**
-   * The rate at which rainwater spreads through the grid.
+   * Speed of wetness transport through the grid. It controls how much water
+   * a node may hand to its neighbours per step.
+   *
+   * - Too low: water stays in the thin surface layer where rain is applied.
+   * - Higher: water can reach deeper per step, but upper layers may drain
+   *   faster (with Vertical transport, water only moves downward).
+   * - With AdditiveDelta, large values can cause heavy clamping and water
+   *   loss (see g2p.cpp).
    */
   T rain_diffusion_rate = 1e-2;
   /**
-  * Maximum depth that rain penetrates below the surface.
-  * Is measured in terms of grid spacing dx.
-  */
-  T rain_penetration_depth =1.0;
+   * Direction of wetness transport on the grid.
+   *  - Vertical: water only moves downward.
+   *  - Diffuse:  water also spreads sideways and upward,
+   *              so the rain blurs in all directions.
+   */
+  WetnessTransport rain_transport = WetnessTransport::Vertical;
+  /**
+   * Whether to diffuse rain multiple times per simulation step.
+   */
+  bool rain_substeps = true;
+  /**
+   * How particles take over the grid's wetness change after transport (G2P).
+   *
+   * Example: a node of wetness 0.5 holds one wet particle (1.0) and one dry
+   * particle (0.0). Transport raises the node to 0.7.
+   *
+   *  - Relative (default): the node filled 40% of its remaining room, so each
+   *    particle fills 40% of its own room. The wet particle stays at 1.0, the
+   *    dry one goes to 0.4. It stays in [0,1] with normalized weights and
+   *    conserves water when P2G and G2P use the same weights, apart from
+   *    floating-point effects and the small denominator safeguard.
+   *  - AdditiveDelta: each particle adds the node's absolute change (+0.2).
+   *    The wet particle goes to 1.2 and the dry one to 0.2. The clamp then
+   *    deletes the excess (and creates water where values fall below 0), so
+   *    with strong transport nearly all rain is lost to clamping.
+   */
+  WetnessG2P rain_g2p = WetnessG2P::Relative;
+  /**
+   * Maximum depth that rain penetrates below the surface, measured in grid
+   * spacings dx.
+   */
+  T rain_penetration_depth = 1.0;
   // end rain parameters
 
   // Von Mises:
@@ -207,6 +250,12 @@ public:
   void G2PSparseScan();
 
 private:
+  T rain_wetness_applied = 0;
+  T wetness_clamp_added = 0;
+  T wetness_clamp_removed = 0;
+  unsigned long long wetness_clamp_below_count = 0;
+  unsigned long long wetness_clamp_above_count = 0;
+  bool wetness_rate_cap_warned = false;
 
   unsigned int current_time_step = 0;
   unsigned int frame = 0;
