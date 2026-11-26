@@ -16,10 +16,18 @@ public:
     TV linear_velocity;
     T mass;
 
+    // 0 no damping; 1 moderate; 5 heavy.
+    T linear_damping  = 0; // Linear damping coefficient
+    T angular_damping = 0; // Angular damping coefficient
+
+    T linear_threshold  = 0; // m/s threshold for linear velocity
+    T angular_threshold = 0; // rad/s threshold for angular velocity
+
 #ifdef THREEDIM // In 3D we use a vector for the angular velocity and a tensor for the inertia tensor about the center of mass
     TV angular_velocity = TV::Zero();
     TV angular_torque = TV::Zero();
-    TM inertia_tensor = TM::Identity(); // inertia tensor about the center of mass
+    TM inertia_tensor = TM::Identity(); // inertia tensor in the body frame
+    TM rotation = TM::Identity();       // body-to-world rotation matrix
 #else // In 2D we use a scalar for the angular velocity and a scalar for the moment of inertia about the center of mass
     T orientation = 0; // orientation (rad)
     T angular_velocity = 0;
@@ -121,21 +129,45 @@ public:
     void integrate_velocities(T delta_time) {
         linear_velocity += (delta_time / mass) * force;
 #ifdef THREEDIM
-        // Assumes inertia_tensor is the world-frame inertia (or body ~ world if not rotating the tensor yet).
-        angular_velocity += delta_time * inertia_tensor.ldlt().solve(angular_torque);
+        TM I_world = rotation * inertia_tensor * rotation.transpose();
+        angular_velocity += delta_time * I_world.ldlt().solve(angular_torque);
 #else
         angular_velocity += delta_time * angular_torque / moment_of_inertia;
+#endif
+
+        // Exponential velocity damping
+        if (linear_damping  > (T)0) linear_velocity  *= std::exp(-linear_damping  * delta_time);
+        if (angular_damping > (T)0) angular_velocity *= std::exp(-angular_damping * delta_time);
+
+        // Zero out velocities below threshold
+        if (linear_threshold  > (T)0 && linear_velocity.norm()  < linear_threshold)
+            linear_velocity.setZero();
+#ifdef THREEDIM
+        if (angular_threshold > (T)0 && angular_velocity.norm() < angular_threshold)
+            angular_velocity.setZero();
+#else
+        if (angular_threshold > (T)0 && std::abs(angular_velocity) < angular_threshold)
+            angular_velocity = (T)0;
 #endif
     }
 
     void integrate_pose(T delta_time) {
         center_of_mass += delta_time * linear_velocity;
 #ifdef THREEDIM
-        // First-order angular update; sufficient until a proper quaternion/R is introduced.
-        T angular_velocity_magnitude = angular_velocity.norm();
-        if (angular_velocity_magnitude > 0) {
-            // Leaf classes that store orientation should override / extend this.
-            (void)angular_velocity_magnitude;
+        // Incremental rotation, based on Rodrigues formula
+        T theta = angular_velocity.norm() * delta_time;
+        if (theta > (T)1e-14) {
+            // Axis of rotation
+            TV rotation_axis = angular_velocity.normalized();
+            T cos_theta = std::cos(theta), sin_theta = std::sin(theta);
+
+            // Skew-symmetric matrix for the cross product
+            TM SkewMatrix;
+            SkewMatrix << (T)0, -rotation_axis(2), rotation_axis(1),
+                          rotation_axis(2), (T)0, -rotation_axis(0),
+                          -rotation_axis(1), rotation_axis(0), (T)0;
+            
+            rotation = (TM::Identity() + sin_theta * SkewMatrix + (1 - cos_theta) * (SkewMatrix * SkewMatrix)) * rotation;
         }
 #else
         orientation += delta_time * angular_velocity;
@@ -147,76 +179,92 @@ public:
         integrate_pose(delta_time);
     }
 
-    // World-space AABB half-extents for plate collisions. Leaves override.
+    // World-space AABB half-extents for broad-phase plate detection. Should be overridden
     virtual TV aabb_half_extents() const {
         return TV::Zero();
     }
 
-    // Project out of plates and kill inward normal velocity (like particle BC).
-    void resolve_plate_collisions(const std::vector<std::unique_ptr<ObjectPlate>>& plates) {
+    // World-space contact point for a plate with given normal. Should be overridden
+    // Defaults centre of the AABB face
+    virtual TV compute_contact_point(int normal_axis, int normal_sign) const {
         TV half = aabb_half_extents();
-        if (half.isZero())
+
+        // Centre of the AABB face
+        TV center_of_face = center_of_mass;
+
+        // Move the centre of the AABB face in the direction of the normal
+        center_of_face[normal_axis] -= (T)normal_sign * half[normal_axis];
+        return center_of_face;
+    }
+
+    // Resolve plate collisions using the actual contact corner.
+    // Position correction and velocity response both use compute_contact_point() so that
+    // the lever arm from Center Of Mass to corner is correct for torque and seesaw physics.
+    void resolve_plate_collisions(const std::vector<std::unique_ptr<ObjectPlate>>& plates) {
+        if (aabb_half_extents().isZero())
             return;
 
         for (const auto& plate_ptr : plates) {
             const ObjectPlate& plate = *plate_ptr;
 
-            if (plate.plate_type == PlateType::bottom) {
-                T min_y = center_of_mass(1) - half(1);
-                if (min_y >= plate.pos_object)
-                    continue;
-                center_of_mass(1) += plate.pos_object - min_y;
-                if (linear_velocity(1) < plate.vy_object) {
-                    apply_plate_contact(plate, /*normal_axis=*/1, /*normal_sign=*/+1);
-                }
-            }
-            else if (plate.plate_type == PlateType::top) {
-                T max_y = center_of_mass(1) + half(1);
-                if (max_y <= plate.pos_object)
-                    continue;
-                center_of_mass(1) -= max_y - plate.pos_object;
-                if (linear_velocity(1) > plate.vy_object) {
-                    apply_plate_contact(plate, /*normal_axis=*/1, /*normal_sign=*/-1);
-                }
-            }
-            else if (plate.plate_type == PlateType::left) {
-                T min_x = center_of_mass(0) - half(0);
-                if (min_x >= plate.pos_object)
-                    continue;
-                center_of_mass(0) += plate.pos_object - min_x;
-                if (linear_velocity(0) < plate.vx_object) {
-                    apply_plate_contact(plate, /*normal_axis=*/0, /*normal_sign=*/+1);
-                }
-            }
-            else if (plate.plate_type == PlateType::right) {
-                T max_x = center_of_mass(0) + half(0);
-                if (max_x <= plate.pos_object)
-                    continue;
-                center_of_mass(0) -= max_x - plate.pos_object;
-                if (linear_velocity(0) > plate.vx_object) {
-                    apply_plate_contact(plate, /*normal_axis=*/0, /*normal_sign=*/-1);
-                }
+            int normal_axis;
+            int normal_sign;
+            T plate_pos;
+            T plate_vel; // plate velocity component along normal_axis
+
+            // Determine the normal axis and sign based on the plate type
+            if (plate.plate_type == PlateType::bottom) { 
+                normal_axis=1; 
+                normal_sign=1; 
+                plate_pos=plate.pos_object; 
+                plate_vel=plate.vy_object;
+            } else if (plate.plate_type == PlateType::top) {
+                normal_axis=1;
+                normal_sign=-1;
+                plate_pos=plate.pos_object;
+                plate_vel=plate.vy_object;
+            } else if (plate.plate_type == PlateType::left) {
+                normal_axis=0;
+                normal_sign=1;
+                plate_pos=plate.pos_object;
+                plate_vel=plate.vx_object;
+            } else if (plate.plate_type == PlateType::right) {
+                normal_axis=0;
+                normal_sign=-1;
+                plate_pos=plate.pos_object;
+                plate_vel=plate.vx_object;
             }
 #ifdef THREEDIM
             else if (plate.plate_type == PlateType::back) {
-                T min_z = center_of_mass(2) - half(2);
-                if (min_z >= plate.pos_object)
-                    continue;
-                center_of_mass(2) += plate.pos_object - min_z;
-                if (linear_velocity(2) < plate.vz_object) {
-                    apply_plate_contact(plate, /*normal_axis=*/2, /*normal_sign=*/+1);
-                }
-            }
-            else if (plate.plate_type == PlateType::front) {
-                T max_z = center_of_mass(2) + half(2);
-                if (max_z <= plate.pos_object)
-                    continue;
-                center_of_mass(2) -= max_z - plate.pos_object;
-                if (linear_velocity(2) > plate.vz_object) {
-                    apply_plate_contact(plate, /*normal_axis=*/2, /*normal_sign=*/-1);
-                }
+                normal_axis=2;
+                normal_sign=1;
+                plate_pos=plate.pos_object;
+                plate_vel=plate.vz_object;
+            } else if (plate.plate_type == PlateType::front) {
+                normal_axis=2;
+                normal_sign=-1;
+                plate_pos=plate.pos_object;
+                plate_vel=plate.vz_object;
             }
 #endif
+            else {
+                continue;
+            }
+
+            // Find the actual contact corner/point
+            TV contact_pt = compute_contact_point(normal_axis, normal_sign);
+
+            // Penetration depth: positive means the corner is inside the plate.
+            T penetration = (T)normal_sign * (plate_pos - contact_pt[normal_axis]);
+            if (penetration <= (T)0) {
+                continue;
+            }
+
+            // Position correction: push Center of Mass so the contact corner sits on the plate.
+            center_of_mass[normal_axis] += (T)normal_sign * penetration;
+
+            // Apply the plate contact impulse
+            apply_plate_contact(plate, normal_axis, normal_sign);
         }
     }
 
@@ -230,7 +278,101 @@ public:
     }
 #endif
 
-    // JSON manifest entry written once at frame 0 for identifying movable objects in blender
+
+    // Object-Object Collision Seperating Axis Theorem (SAT), Contact Points, and Impulse Formula from Baraff D.
+    bool collide_with(MovableGeneral& other, T restitution = (T)0.3, T correction_percent = (T)0.4, T slop = (T)0.001) {
+        static constexpr int DIMENSIONS = TV::RowsAtCompileTime;
+
+        // Check for AABB overlap on every axis using the Separating Axis Theorem (SAT)
+        TV half_extents_object_a = aabb_half_extents();
+        TV half_extents_object_b = other.aabb_half_extents();
+        TV delta_center_of_mass = other.center_of_mass - center_of_mass;
+
+        TV overlap_dimensions;
+        for (int i = 0; i < DIMENSIONS; ++i) {
+            // Calculate the overlap on each axis
+            overlap_dimensions[i] = half_extents_object_a[i] + half_extents_object_b[i] - std::abs(delta_center_of_mass[i]);
+
+            // If the overlap is less than 0, there is no collision, so return false
+            if (overlap_dimensions[i] <= (T)0) {
+                return false;
+            }
+        }
+
+        // Calculate the collision normal, which is the axis of minimum penetration
+        int axis = 0;
+        for (int i = 1; i < DIMENSIONS; ++i)
+            if (overlap_dimensions[i] < overlap_dimensions[axis]) axis = i;
+
+        TV normal = TV::Zero();
+        normal[axis] = (delta_center_of_mass[axis] >= (T)0) ? (T)1 : (T)-1;
+        T penetration = overlap_dimensions[axis];
+
+        // Cpmtact point is the corner of this object that is facing the othe object, maximising the projection onto the normal axis
+        int contact_sign_a = (normal[axis] > (T)0) ? -1 : +1;
+        int contact_sign_b = -contact_sign_a;
+        TV corner_a = compute_contact_point(axis, contact_sign_a);
+        TV corner_b = other.compute_contact_point(axis, contact_sign_b);
+
+        // Skip if neither facing corner is inside the other box
+        if (!other.inside(corner_a) && !inside(corner_b))
+            return false;
+
+        // Contact point whichever corner is deepest inside the opposing box
+        TV contact_point = other.inside(corner_a) ? corner_a : corner_b;
+
+        // Relative velocity at the contact point with angular velocity contribution
+        TV velocity_a = v_object((T)0, contact_point);
+        TV velocity_b = other.v_object((T)0, contact_point);
+        T velocity_relative = (velocity_b - velocity_a).dot(normal);
+        if (velocity_relative > (T)0)
+            return false;  // already separating
+
+        // Lever arms from each Center of Mass to the contact point.
+        TV lever_arm_a = contact_point - center_of_mass;
+        TV lever_arm_b = contact_point - other.center_of_mass;
+
+        // Angular contribution to the effective mass denominator
+        T inv_mass_sum = (T)1 / mass + (T)1 / other.mass;
+#ifdef THREEDIM
+        TM I_world_a = rotation * inertia_tensor * rotation.transpose();
+        TM I_world_b = other.rotation * other.inertia_tensor * other.rotation.transpose();
+        TV angular_contribution_a = lever_arm_a.cross(normal);
+        TV angular_contribution_b = lever_arm_b.cross(normal);
+        T angular_effective_mass = angular_contribution_a.dot(I_world_a.ldlt().solve(angular_contribution_a))
+                   + angular_contribution_b.dot(I_world_b.ldlt().solve(angular_contribution_b));
+#else
+        // 2D scalar cross product: (r × n)_z = r_x n_y - r_y n_x
+        T angular_contribution_a = lever_arm_a.cross(normal);
+        T angular_contribution_b = lever_arm_b.cross(normal);
+        T angular_effective_mass = angular_contribution_a.dot(I_world_a.ldlt().solve(angular_contribution_a))
+                   + angular_contribution_b.dot(I_world_b.ldlt().solve(angular_contribution_b));
+#endif
+
+        // Impulse magnitude
+        T impulse_magnitude = -(T(1) + restitution) * velocity_relative / (inv_mass_sum + angular_effective_mass);
+
+        // Apply linear impulse
+        linear_velocity -= (impulse_magnitude / mass) * normal;
+        other.linear_velocity += (impulse_magnitude / other.mass) * normal;
+
+#ifdef THREEDIM
+        angular_velocity -= I_world_a.ldlt().solve(angular_contribution_a.cross(impulse_magnitude * normal));
+        other.angular_velocity += I_world_b.ldlt().solve(angular_contribution_b.cross(impulse_magnitude * normal));
+#else
+        angular_velocity -= angular_contribution_a * impulse_magnitude / moment_of_inertia;
+        other.angular_velocity += angular_contribution_b * impulse_magnitude / other.moment_of_inertia;
+#endif
+
+        // Baumgarte position correction: push objects apart
+        T correction_magnitude = std::max(penetration - slop, (T)0) * correction_percent / inv_mass_sum;
+        center_of_mass -= (correction_magnitude / mass) * normal;
+        other.center_of_mass += (correction_magnitude / other.mass) * normal;
+
+        return true;
+    }
+
+    // JSON manifest entry written once at frame 0
     virtual void write_manifest_entry(std::ostream& out) const {
         out << "    {\n"
             << "      \"name\": \"" << name << "\",\n"
@@ -241,7 +383,7 @@ public:
     // CSV export for Houdini / postprocess (pose only; leaves may append geometry).
     virtual void write_rigid_csv_header(std::ostream& out) const {
 #ifdef THREEDIM
-        out << "frame,time,cx,cy,cz,vx,vy,vz,ox,oy,oz\n";
+        out << "frame,time,cx,cy,cz,vx,vy,vz,ox,oy,oz,r00,r01,r02,r10,r11,r12,r20,r21,r22\n";
 #else
         out << "frame,time,cx,cy,vx,vy,orientation,omega\n";
 #endif
@@ -258,6 +400,9 @@ public:
 #ifdef THREEDIM
             << "," << linear_velocity(2)
             << "," << angular_velocity(0) << "," << angular_velocity(1) << "," << angular_velocity(2)
+            << "," << rotation(0,0) << "," << rotation(0,1) << "," << rotation(0,2)
+            << "," << rotation(1,0) << "," << rotation(1,1) << "," << rotation(1,2)
+            << "," << rotation(2,0) << "," << rotation(2,1) << "," << rotation(2,2)
 #else
             << "," << orientation << "," << angular_velocity
 #endif
@@ -265,41 +410,78 @@ public:
     }
 
 private:
-    void apply_plate_contact(const ObjectPlate& plate, int normal_axis, int normal_sign) {
-        TV v_plate = TV::Zero();
-        v_plate(0) = plate.vx_object;
-        v_plate(1) = plate.vy_object;
-#ifdef THREEDIM
-        v_plate(2) = plate.vz_object;
-#endif
-
-        if (plate.bc == BC::NoSlip) {
-            linear_velocity = v_plate;
-#ifdef THREEDIM
-            angular_velocity.setZero();
-#else
-            angular_velocity = 0;
-#endif
-            return;
-        }
-
-        // SlipFree / SlipStick: remove inward normal speed; damp tangential with friction.
-        linear_velocity(normal_axis) = v_plate(normal_axis);
-        TV v_tang = linear_velocity - v_plate;
-        v_tang(normal_axis) = 0;
-        T vt = v_tang.norm();
-        if (plate.friction > 0 && vt > 0) {
-            T reduce = std::min(vt, plate.friction * vt); // simple Coulomb-like damping
-            linear_velocity -= (reduce / vt) * v_tang;
-        }
-        (void)normal_sign;
-    }
-
 #ifdef THREEDIM
     void angular_impulse_to_angular_velocity(const TV& angular_impulse) {
-        angular_velocity += inertia_tensor.ldlt().solve(angular_impulse);
+        TM I_world = rotation * inertia_tensor * rotation.transpose();
+        angular_velocity += I_world.ldlt().solve(angular_impulse);
     }
 #endif
+
+    // Effective inverse mass for an impulse applied at lever arm
+    T effective_inv_mass(const TV& lever_arm, const TV& direction) const {
+#ifdef THREEDIM
+        TV angular_contribution = lever_arm.cross(direction);
+        TM I_world = rotation * inertia_tensor * rotation.transpose();
+        return (T)1 / mass + angular_contribution.dot(I_world.ldlt().solve(angular_contribution));
+#else
+        T angular_contribution = lever_arm(0) * direction(1) - lever_arm(1) * direction(0);
+        return (T)1 / mass + angular_contribution * angular_contribution / moment_of_inertia;
+#endif
+    }
+
+    // Impulse-based plate contact
+    void apply_plate_contact(const ObjectPlate& plate, int normal_axis, int normal_sign) {
+        // Plate velocity
+        TV plate_velocity = TV::Zero();
+        plate_velocity(0) = plate.vx_object;
+        plate_velocity(1) = plate.vy_object;
+#ifdef THREEDIM
+        plate_velocity(2) = plate.vz_object;
+#endif
+
+        // Contact normal, which ispointing away from plate surface into the body
+        TV normal = TV::Zero();
+        normal[normal_axis] = (T)normal_sign;
+
+        // Actual contact point, which is the corner for MovableBox, AABB face centre for base class.
+        TV contact_point = compute_contact_point(normal_axis, normal_sign);
+        TV lever_arm = contact_point - center_of_mass;
+
+        // Relative velocity of contact point w.r.t. plate (includes ω × r_c)
+        TV contact_velocity = v_object((T)0, contact_point);
+        TV velocity_relative = contact_velocity - plate_velocity;
+        T velocity_relative_normal = velocity_relative.dot(normal);
+
+        // For NoSlip we always zero the normal component; for Slip* only if inward
+        T normal_impulse = (T)0;
+        if (plate.bc == BC::NoSlip || vn < (T)0) {
+            normal_impulse = -velocity_relative_normal / effective_inv_mass(lever_arm, normal);
+            apply_impulse(normal_impulse * normal, contact_point);
+            // Recompute contact velocity after normal impulse
+            contact_velocity = v_object((T)0, contact_point);
+            velocity_relative = contact_velocity - plate_velocity;
+        }
+
+        // Tangential impulse
+        TV tangential_velocity_vector = velocity_relative - velocity_relative.dot(normal) * normal;
+        T tangential_velocity = tangential_velocity_vector.norm();
+        if (tangential_velocity > (T)1e-14) {
+            TV tangential_direction = tangential_velocity_vector / tangential_velocity;
+            T effective_inv_mass_tangential = effective_inv_mass(lever_arm, tangential_direction);
+
+            if (plate.bc == BC::NoSlip) {
+                // Zero all tangential slip
+                apply_impulse((-tangential_velocity / effective_inv_mass_tangential) * tangential_direction, contact_point);
+            } else if (plate.bc == BC::SlipStick && plate.friction > (T)0) {
+                // Coulomb friction
+                T unclamped_tangential_impulse = -tangential_velocity / effective_inv_mass_tangential; // would fully stop slip
+                T tangential_impulse = std::max(unclamped_tangential_impulse, // choose less-negative
+                                 -plate.friction * std::abs(normal_impulse)); // Coulomb limit
+                apply_impulse(tangential_impulse * tangential_direction, contact_point);
+            }
+            // SlipFree: no tangential impulse
+        }
+    }
 };
 
 #endif // MOVABLEGENERAL_HPP
