@@ -202,6 +202,10 @@ PYBIND11_MODULE(matter, m) {
         .def_readwrite("center_of_mass", &MovableGeneral::center_of_mass)
         .def_readwrite("linear_velocity", &MovableGeneral::linear_velocity)
         .def_readwrite("mass", &MovableGeneral::mass)
+        .def_readwrite("linear_damping",          &MovableGeneral::linear_damping)
+        .def_readwrite("angular_damping",         &MovableGeneral::angular_damping)
+        .def_readwrite("linear_threshold",  &MovableGeneral::linear_threshold)
+        .def_readwrite("angular_threshold", &MovableGeneral::angular_threshold)
 #ifdef THREEDIM
         .def_readwrite("angular_velocity", &MovableGeneral::angular_velocity)
         .def_readwrite("angular_torque", &MovableGeneral::angular_torque)
