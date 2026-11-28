@@ -454,7 +454,7 @@ private:
 
         // For NoSlip we always zero the normal component; for Slip* only if inward
         T normal_impulse = (T)0;
-        if (plate.bc == BC::NoSlip || vn < (T)0) {
+        if (plate.bc == BC::NoSlip || velocity_relative_normal < (T)0) {
             normal_impulse = -velocity_relative_normal / effective_inv_mass(lever_arm, normal);
             apply_impulse(normal_impulse * normal, contact_point);
             // Recompute contact velocity after normal impulse
