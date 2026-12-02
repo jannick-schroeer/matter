@@ -20,3 +20,4 @@ For a 3D soil mound on flat ground, enable `THREEDIM` in `src/tools.hpp`,
 rebuild the Python bindings, then run:
 `PYTHONPATH="$PWD/build/python" python3 examples/hill_3d.py`
 The particle frames are saved under `output/hill_3d/`.
+

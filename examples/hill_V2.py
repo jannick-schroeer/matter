@@ -63,6 +63,9 @@ sim.particles.set_positions(positions)  # Writes the modified coordinates back t
 # OBJECTS AND TERRAINS
 sim.add_plate(matter.ObjectPlate(0, matter.PlateType.bottom, matter.BC.NoSlip))  # Adds a bottom wall at coordinate 0 with no-slip contact.
 sim.add_plate(matter.ObjectPlate(0, matter.PlateType.left, matter.BC.SlipFree))  # Adds a left wall at coordinate 0 with frictionless/slip-free contact.
+if DIM == 3:
+    sim.add_plate(matter.ObjectPlate(-0.5 * sim.Lz, matter.PlateType.back, matter.BC.SlipFree))
+    sim.add_plate(matter.ObjectPlate(0.5 * sim.Lz, matter.PlateType.front, matter.BC.SlipFree))
 
 box_friction = 0.2  # Sets the object's friction coefficient for contact with particles.
 box_force = True  # Enables force calculation/reporting for this object; this adds computation.
@@ -70,6 +73,9 @@ box_L = vec(0.2, 0.2, 0.2)  # Sets the box's full side lengths along each active
 box_c = vec(1, 5, 0)  # Sets the box center position in each active dimension.
 box_v = vec()  # Sets the object's initial velocity to zero in every active dimension.
 box_mass = sim.rho * np.prod(box_L)  # Uses the soil density and box volume (area per unit depth in 2D).
+box2_size = vec(0.6, 0.6, 0.6)
+if DIM == 3:
+    box2_size[2] = sim.Lz
 sim.add_object(matter.MovableBox(
     bc=matter.BC.SlipFree,
     friction=box_friction,
@@ -86,7 +92,7 @@ sim.add_object(matter.MovableBox(
     friction=box_friction,
     name="mObject",
     force_calc=box_force,
-    size=vec(0.6, 0.6, 0.6),
+    size=box2_size,
     center_of_mass=vec(1.5, 0.3, 0),
     mass=box_mass,
     linear_velocity=box_v,
