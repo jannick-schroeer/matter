@@ -42,8 +42,8 @@ theta = theta_deg * np.pi / 180
 sim.gravity = vec(9.81 * np.sin(theta), -9.81 * np.cos(theta))
 
 # INITIAL PARTICLE POSITIONS
-sim.Lx = 2  # Sets the initial material/domain extent along x, in simulation length units (here metres).
-sim.Ly = 2  # Sets the initial material/domain extent along y.
+sim.Lx = 6  # Sets the initial material/domain extent along x, in simulation length units (here metres).
+sim.Ly = 4  # Sets the initial material/domain extent along y.
 k_rad = 0.01  # Sets the particle sampling radius/spacing scale passed to the sampler.
 if DIM == 3:
     sim.Lz = 0.2  # Sets the initial extent along z only when this is a 3D build.
@@ -73,7 +73,8 @@ box_L = vec(0.2, 0.2, 0.2)  # Sets the box's full side lengths along each active
 box_c = vec(1, 5, 0)  # Sets the box center position in each active dimension.
 box_v = vec()  # Sets the object's initial velocity to zero in every active dimension.
 box_mass = sim.rho * np.prod(box_L)  # Uses the soil density and box volume (area per unit depth in 2D).
-box2_size = vec(0.6, 0.6, 0.6)
+scale = 1/5
+box2_size = vec(12.17*scale, 3.19*scale, 2.98*scale)
 if DIM == 3:
     box2_size[2] = sim.Lz
 sim.add_object(matter.MovableBox(
@@ -81,9 +82,9 @@ sim.add_object(matter.MovableBox(
     friction=box_friction,
     name="mObject",
     force_calc=box_force,
-    size=box_L,
+    size=box2_size,
     center_of_mass=box_c,
-    mass=box_mass,
+    mass=(sim.rho * np.prod(box2_size)),
     linear_velocity=box_v,
 ))  # Adds a dynamic box that responds to soil contact and is included in visualization output.
 
@@ -93,8 +94,8 @@ sim.add_object(matter.MovableBox(
     name="mObject",
     force_calc=box_force,
     size=box2_size,
-    center_of_mass=vec(1.5, 0.3, 0),
-    mass=box_mass,
+    center_of_mass=vec(5, 0.3, 0),
+    mass=(sim.rho * np.prod(box2_size)) / 5000,  # Make this box lighter than the soil to see it move more easily.
     linear_velocity=box_v,
 ))  # Adds a dynamic box that responds to soil contact and is included in visualization output.
 
@@ -113,18 +114,18 @@ sim.q_cohesion = 1e3                         # 10 kPa
 
 sim.simulate()  # Runs the configured simulation through end_frame and writes enabled outputs.
 
-blender = os.environ.get("BLENDER_EXECUTABLE") or shutil.which("blender")
-if blender is None:
-    raise RuntimeError(
-        "Blender was not found on PATH. Install Blender or set BLENDER_EXECUTABLE "
-        "to its executable path to generate postprocess/visualize.blend."
-    )
+# blender = os.environ.get("BLENDER_EXECUTABLE") or shutil.which("blender")
+# if blender is None:
+#     raise RuntimeError(
+#         "Blender was not found on PATH. Install Blender or set BLENDER_EXECUTABLE "
+#         "to its executable path to generate postprocess/visualize.blend."
+#     )
 
-project_root = Path(__file__).resolve().parents[1]
-blender_script = project_root / "postprocess" / "create_blender_scene.py"
-output_directory = Path.cwd() / "output" / "hill_w_mObject"
-subprocess.run(
-    [blender, "--background", "--python", str(blender_script), "--", str(output_directory)],
-    cwd=project_root,
-    check=True,
-)
+# project_root = Path(__file__).resolve().parents[1]
+# blender_script = project_root / "postprocess" / "create_blender_scene.py"
+# output_directory = Path.cwd() / "output" / "hill_w_mObject"
+# subprocess.run(
+#     [blender, "--background", "--python", str(blender_script), "--", str(output_directory)],
+#     cwd=project_root,
+#     check=True,
+# )
