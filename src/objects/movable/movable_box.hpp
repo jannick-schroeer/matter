@@ -53,6 +53,28 @@ public:
                          ),
           size(size_in) {}
 
+    std::vector<TV> get_all_corners() const override {
+        TV h = (T)0.5 * size;
+        std::vector<TV> corners;
+
+#ifdef THREEDIM
+        for (int bx : {-1, 1}) for (int by : {-1, 1}) for (int bz : {-1, 1}) {
+            TV local;
+
+            local << (T)bx * h(0), (T)by * h(1), (T)bz * h(2);
+            corners.push_back(center_of_mass + local_to_world(local));
+        }
+#else
+        for (int bx : {-1, 1}) for (int by : {-1, 1}) {
+            TV local;
+
+            local << (T)bx * h(0), (T)by * h(1);
+            corners.push_back(center_of_mass + local_to_world(local));
+        }
+#endif
+        return corners;
+    }
+
     bool inside(const TV& world_point) const override {
         TV local_point = world_to_local(world_point - center_of_mass);
         TV half = (T)0.5 * size;
@@ -63,6 +85,37 @@ public:
             }
         }
         return true;
+    }
+
+    T penetration_depth(const TV& world_point, const TV& exit_dir) const override {
+        TV local = world_to_local(world_point - center_of_mass);
+        TV half = (T)0.5 * size;
+
+        for (int i = 0; i < TV::RowsAtCompileTime; ++i) {
+            if (std::abs(local[i]) > half[i] + (T)1e-14) {
+                return (T)0;
+            }
+        }
+
+        TV d_local = world_to_local(exit_dir);
+        T t_exit = std::numeric_limits<T>::infinity();
+
+        for (int i = 0; i < TV::RowsAtCompileTime; ++i) {
+            if (d_local[i] > (T)1e-14) {
+                t_exit = std::min(t_exit, (half[i] - local[i]) / d_local[i]);
+            }
+            else if (d_local[i] < (T)-1e-14) {
+                t_exit = std::min(t_exit, (-half[i] - local[i]) / d_local[i]);
+            }
+        }
+
+        for (int i = 0; i < TV::RowsAtCompileTime; ++i) {
+            if (!std::isfinite(t_exit) || t_exit < (T)0) {
+                return (T)0;
+            }
+        }
+        
+        return t_exit;
     }
 
     TV normal(const TV& world_point) const override {

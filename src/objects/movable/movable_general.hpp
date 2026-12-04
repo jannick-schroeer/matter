@@ -197,6 +197,13 @@ public:
         return center_of_face;
     }
 
+    // Depth of world_point inside this shape along exit_dir
+    virtual T penetration_depth(const TV& /*world_point*/, const TV& /*exit_dir*/) const {
+        return (T)0;
+    }
+
+    virtual std::vector<TV> get_all_corners() const { return {}; }
+
     // Resolve plate collisions using the actual contact corner.
     // Position correction and velocity response both use compute_contact_point() so that
     // the lever arm from Center Of Mass to corner is correct for torque and seesaw physics.
@@ -280,7 +287,7 @@ public:
 
 
     // Object-Object Collision Seperating Axis Theorem (SAT), Contact Points, and Impulse Formula from Baraff D.
-    bool collide_with(MovableGeneral& other, T restitution = (T)0.3, T correction_percent = (T)0.4, T slop = (T)0.001) {
+    bool collide_with(MovableGeneral& other, T restitution = (T)0.3, T correction_percent = (T)0.8, T slop = (T)0.0005) {
         static constexpr int DIMENSIONS = TV::RowsAtCompileTime;
 
         // Check for AABB overlap on every axis using the Separating Axis Theorem (SAT)
@@ -304,65 +311,128 @@ public:
         for (int i = 1; i < DIMENSIONS; ++i)
             if (overlap_dimensions[i] < overlap_dimensions[axis]) axis = i;
 
-        TV normal = TV::Zero();
-        normal[axis] = (delta_center_of_mass[axis] >= (T)0) ? (T)1 : (T)-1;
-        T penetration = overlap_dimensions[axis];
+        TV sat_normal = TV::Zero();
+        sat_normal[axis] = (delta_center_of_mass[axis] >= (T)0) ? (T)1 : (T)-1;
 
-        // Cpmtact point is the corner of this object that is facing the othe object, maximising the projection onto the normal axis
-        int contact_sign_a = (normal[axis] > (T)0) ? -1 : +1;
-        int contact_sign_b = -contact_sign_a;
-        TV corner_a = compute_contact_point(axis, contact_sign_a);
-        TV corner_b = other.compute_contact_point(axis, contact_sign_b);
+        // Deepest corner of either box inside the other
+        TV best_corner = TV::Zero();
+        T best_depth = (T)-1;
+        bool best_from_a = true;
 
-        // Skip if neither facing corner is inside the other box
-        if (!other.inside(corner_a) && !inside(corner_b))
+        auto consider = [&](const TV& corner, bool from_a) {
+            if (from_a) {
+                if (!other.inside(corner)) {
+                    return;
+                }
+
+                T d = other.penetration_depth(corner, -sat_normal);
+
+                if (d > best_depth) {
+                    best_depth = d; best_corner = corner; best_from_a = true;
+                }
+            } else {
+                if (!inside(corner)) {
+                    return;
+                }
+
+                T d = penetration_depth(corner, sat_normal);
+
+                if (d > best_depth) {
+                    best_depth = d; best_corner = corner; best_from_a = false;
+                }
+            }
+        };
+
+        std::vector<TV> corners_a = get_all_corners();
+        std::vector<TV> corners_b = other.get_all_corners();
+
+        if (corners_a.empty() || corners_b.empty()) {
+            int contact_sign_a = (sat_normal[axis] > (T)0) ? -1 : +1;
+
+            consider(compute_contact_point(axis, contact_sign_a), true);
+            consider(other.compute_contact_point(axis, -contact_sign_a), false);
+        } else {
+            for (const TV& c : corners_a) {
+                consider(c, true);
+            }
+
+            for (const TV& c : corners_b) {
+                consider(c, false);
+            }
+        }
+        if (best_depth < (T)0) {
             return false;
+        }
 
-        // Contact point whichever corner is deepest inside the opposing box
-        TV contact_point = other.inside(corner_a) ? corner_a : corner_b;
+        // Face normal of the containing box
+        TV contact_point = best_corner;
+        TV normal;
+        T penetration;
+
+        if (best_from_a) {
+            normal = -other.normal(contact_point);
+
+            if (normal.squaredNorm() < (T)1e-20) {
+                normal = sat_normal;
+            }
+            else {
+                normal.normalize();
+            }
+
+            penetration = other.penetration_depth(contact_point, -normal);
+        } else {
+            normal = this->normal(contact_point);
+            if (normal.squaredNorm() < (T)1e-20) {
+                normal = sat_normal;
+            }
+            else {
+                normal.normalize();
+            }
+            penetration = penetration_depth(contact_point, normal);
+        }
+        if (penetration <= (T)0) {
+            penetration = overlap_dimensions[axis];
+        }
+
+        T inv_mass_sum = (T)1 / mass + (T)1 / other.mass;
 
         // Relative velocity at the contact point with angular velocity contribution
         TV velocity_a = v_object((T)0, contact_point);
         TV velocity_b = other.v_object((T)0, contact_point);
         T velocity_relative = (velocity_b - velocity_a).dot(normal);
-        if (velocity_relative > (T)0)
-            return false;  // already separating
 
-        // Lever arms from each Center of Mass to the contact point.
-        TV lever_arm_a = contact_point - center_of_mass;
-        TV lever_arm_b = contact_point - other.center_of_mass;
-
-        // Angular contribution to the effective mass denominator
-        T inv_mass_sum = (T)1 / mass + (T)1 / other.mass;
-#ifdef THREEDIM
-        TM I_world_a = rotation * inertia_tensor * rotation.transpose();
-        TM I_world_b = other.rotation * other.inertia_tensor * other.rotation.transpose();
-        TV angular_contribution_a = lever_arm_a.cross(normal);
-        TV angular_contribution_b = lever_arm_b.cross(normal);
-        T angular_effective_mass = angular_contribution_a.dot(I_world_a.ldlt().solve(angular_contribution_a))
-                   + angular_contribution_b.dot(I_world_b.ldlt().solve(angular_contribution_b));
-#else
-        // 2D scalar cross product: (r × n)_z = r_x n_y - r_y n_x
-        T angular_contribution_a = lever_arm_a.cross(normal);
-        T angular_contribution_b = lever_arm_b.cross(normal);
-        T angular_effective_mass = angular_contribution_a.dot(I_world_a.ldlt().solve(angular_contribution_a))
-                   + angular_contribution_b.dot(I_world_b.ldlt().solve(angular_contribution_b));
-#endif
-
-        // Impulse magnitude
-        T impulse_magnitude = -(T(1) + restitution) * velocity_relative / (inv_mass_sum + angular_effective_mass);
-
-        // Apply linear impulse
-        linear_velocity -= (impulse_magnitude / mass) * normal;
-        other.linear_velocity += (impulse_magnitude / other.mass) * normal;
+        // Impulse only while approaching. Run Baumgarte while overlapping
+        if (velocity_relative < (T)0) {
+            TV lever_arm_a = contact_point - center_of_mass;
+            TV lever_arm_b = contact_point - other.center_of_mass;
 
 #ifdef THREEDIM
-        angular_velocity -= I_world_a.ldlt().solve(angular_contribution_a.cross(impulse_magnitude * normal));
-        other.angular_velocity += I_world_b.ldlt().solve(angular_contribution_b.cross(impulse_magnitude * normal));
+            TM I_world_a = rotation * inertia_tensor * rotation.transpose();
+            TM I_world_b = other.rotation * other.inertia_tensor * other.rotation.transpose();
+            TV angular_contribution_a = lever_arm_a.cross(normal);
+            TV angular_contribution_b = lever_arm_b.cross(normal);
+            T angular_effective_mass = angular_contribution_a.dot(I_world_a.ldlt().solve(angular_contribution_a))
+                       + angular_contribution_b.dot(I_world_b.ldlt().solve(angular_contribution_b));
 #else
-        angular_velocity -= angular_contribution_a * impulse_magnitude / moment_of_inertia;
-        other.angular_velocity += angular_contribution_b * impulse_magnitude / other.moment_of_inertia;
+            T angular_contribution_a = lever_arm_a(0) * normal(1) - lever_arm_a(1) * normal(0);
+            T angular_contribution_b = lever_arm_b(0) * normal(1) - lever_arm_b(1) * normal(0);
+            T angular_effective_mass = angular_contribution_a * angular_contribution_a / moment_of_inertia
+                       + angular_contribution_b * angular_contribution_b / other.moment_of_inertia;
 #endif
+
+            T impulse_magnitude = -(T(1) + restitution) * velocity_relative / (inv_mass_sum + angular_effective_mass);
+
+            linear_velocity -= (impulse_magnitude / mass) * normal;
+            other.linear_velocity += (impulse_magnitude / other.mass) * normal;
+
+#ifdef THREEDIM
+            angular_velocity -= I_world_a.ldlt().solve(impulse_magnitude * angular_contribution_a);
+            other.angular_velocity += I_world_b.ldlt().solve(impulse_magnitude * angular_contribution_b);
+#else
+            angular_velocity -= angular_contribution_a * impulse_magnitude / moment_of_inertia;
+            other.angular_velocity += angular_contribution_b * impulse_magnitude / other.moment_of_inertia;
+#endif
+        }
 
         // Baumgarte position correction: push objects apart
         T correction_magnitude = std::max(penetration - slop, (T)0) * correction_percent / inv_mass_sum;

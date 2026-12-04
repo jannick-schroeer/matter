@@ -376,19 +376,36 @@ void Simulation::moveObjects(){
             }
         }
         resolveObjectCollisions();
+        // Re-project after object-object correction (may push into a plate).
+        for (auto& obj : objects) {
+            if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get())) {
+                movable->resolve_plate_collisions(plates);
+            }
+        }
     } // endif
 } // end moveObjects
 
 void Simulation::resolveObjectCollisions(){
-    // Iterate all pairs of movable objects and resolve AABB collisions.
-    // For N objects this is O(N^2) — fine for the typical handful of rigid bodies.
-    for (std::size_t i = 0; i < objects.size(); ++i) {
-        MovableGeneral* a = dynamic_cast<MovableGeneral*>(objects[i].get());
-        if (!a) continue;
-        for (std::size_t j = i + 1; j < objects.size(); ++j) {
-            MovableGeneral* b = dynamic_cast<MovableGeneral*>(objects[j].get());
-            if (!b) continue;
-            a->collide_with(*b);
+    // Several passes clear residual penetration from a single Baumgarte step.
+    static constexpr int collision_iterations = 4;
+
+    for (int iter = 0; iter < collision_iterations; ++iter) {
+        for (std::size_t i = 0; i < objects.size(); ++i) {
+            MovableGeneral* a = dynamic_cast<MovableGeneral*>(objects[i].get());
+
+            if (!a) {
+                continue;
+            }
+
+            for (std::size_t j = i + 1; j < objects.size(); ++j) {
+                MovableGeneral* b = dynamic_cast<MovableGeneral*>(objects[j].get());
+
+                if (!b) {
+                    continue;
+                }
+
+                a->collide_with(*b);
+            }
         }
     }
 } // end resolveObjectCollisions
