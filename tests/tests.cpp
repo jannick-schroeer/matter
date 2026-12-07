@@ -835,7 +835,7 @@ TEST(CollapseTest, DruckerPragerOne) {
 
     sim.use_pradhana = true;
 
-    sim.xi = 0;
+    sim.xi_c = 0;
 
     sim.q_cohesion = 0;
     sim.M = std::tan(30.0 * M_PI / 180.0);

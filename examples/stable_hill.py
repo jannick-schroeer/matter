@@ -71,7 +71,11 @@ sim.rho = 1800
 sim.rain = True
 sim.rain_rate = 5
 sim.rain_penetration_depth = 1
-sim.rain_diffusion_rate = 1e-1
+sim.rain_diffusion_rate = 0.1
+sim.xi_c = 1
+sim.friction_residual = 0.8
+sim.xi_M=1
+sim.rain_xi_c_boost=2
 # if wet:
 #     sim.rho = 2000
 sim.gravity = [0, -9.81]

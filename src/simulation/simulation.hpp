@@ -94,7 +94,6 @@ public:
   T E = 1e6; // Young's modulus (3D)
   T nu = 0.3; // Poisson's ratio (3D)
   T stress_tolerance = 1e-5; // only used in some models
-  T xi = 0; // softening/hardening parameter
 
   // begin rain parameters
   /**
@@ -173,6 +172,37 @@ public:
   T M = 1;
   T q_cohesion = 0;
 
+  /**
+  * Fraction of friction lost at full wetness. Independent of softening but increases the chance for yielding.
+  */
+  T rain_friction_loss = 0.37;
+  /**
+   * Fraction of cohesion lost at full wetness. Independent of softening but increases the chance for yielding.
+   */
+  T rain_cohesion_loss = 0.8;
+
+  /**
+   * Below you find parameters for controlling softening in DP. Softening adds explosiveness by decreasing M and c further
+   * based on the damage the soil has already taken. Damage just measures how much the soil has already yielded.
+   * Basically, decreasing M and c increases the chance that damage occurs, and now the chance for damage is further
+   * increased when damage has already occurred. Boom explosion.
+   *
+   * We basically do c_soft = c_wet * exp(-xi_c * damage)
+   * A meaningful range for xi is between 0 and 30, where 0 disables softening.
+   */
+  T xi_M = 0;
+  T xi_c = 0;
+
+  /**
+   * Further increases xi_c based on the wetness. 0 disables it.
+   * Would not recommend going above 2.
+   */
+  T rain_xi_c_boost = 0;
+  /**
+   * Factor to control softening (explosiveness) of M in DP. Setting it to 1 disables softening.
+   * M_soft = M_wet * (friction_residual + (1 - friction_residual) * exp(-xi_M * damage))
+   */
+  T friction_residual = 1;
   // Perzyna
   T visc_exponent = 1;
   T visc_time = 0;
