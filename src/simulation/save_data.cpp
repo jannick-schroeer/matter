@@ -104,7 +104,7 @@ void Simulation::saveParticleData(std::string extra){
         0);
     #endif
 
-    file.add_properties_to_element(
+    if (rain) file.add_properties_to_element(
         "vertex",
         { "wetness" },
         type,

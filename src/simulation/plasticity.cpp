@@ -78,21 +78,22 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
             // trial stresses
             T p_trial = -K * hencky_trace;
             T q_trial = e_mu_prefac * hencky_deviatoric_norm;
-            T wetness   = particles.wetness[p]; // between 0 and 1
-            T damage = particles.eps_pl_dev[p];
-
-            // wetness lowers the starting M and c
-            T M_wet = M            * (1 - rain_friction_loss  * wetness);
-            T c_wet = q_cohesion   * (1 - rain_cohesion_loss  * wetness);
-
-            // softening c: the more damage the lower the c
-            T xi_p   = xi_c * (1 + rain_xi_c_boost * wetness);
-            T c_soft = c_wet * std::exp(-xi_p * damage);
-
-            // softening M: the more damage the lower the M
-            T M_soft = M_wet * (friction_residual + (1 - friction_residual) * std::exp(-xi_M * damage));
-            // protect against 0-Division
-            M_soft   = std::max(M_soft, 1e-10);
+            T M_soft = M;
+            T c_soft = q_cohesion;
+            if (rain) {
+                T wetness = particles.wetness[p];
+                T damage = particles.eps_pl_dev[p];
+                // wetness lowers the starting M and c
+                T M_wet = M * (1 - rain_friction_loss * wetness);
+                T c_wet = q_cohesion * (1 - rain_cohesion_loss * wetness);
+                // softening c: the more damage the lower the c
+                T xi_p = xi_c * (1 + rain_xi_c_boost * wetness);
+                c_soft = c_wet * std::exp(-xi_p * damage);
+                // softening M: the more damage the lower the M
+                M_soft = M_wet * (friction_residual + (1 - friction_residual) * std::exp(-xi_M * damage));
+                // protect against 0-Division
+                M_soft = std::max(M_soft, T(1e-10));
+            }
 
             T q_yield = M_soft * p_trial + c_soft;
             // checks if the material yields. M is the friction, p the pressure

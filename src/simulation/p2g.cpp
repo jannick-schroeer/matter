@@ -13,7 +13,7 @@ void Simulation::P2G(){
     {
         std::vector<TV> grid_v_local(grid_nodes, TV::Zero() );
         std::vector<T> grid_mass_local(grid_nodes);
-        std::vector<T> grid_wetness_local(grid_nodes);
+        std::vector<T> grid_wetness_local(rain ? grid_nodes : 0);
         std::vector<T> grid_friction_local(grid_nodes);
         std::vector<TV> grid_force_local(grid_nodes, TV::Zero() );
 

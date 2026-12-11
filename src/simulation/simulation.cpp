@@ -110,6 +110,10 @@ void Simulation::simulate(){
         return;
     }
 
+    if (rain) {
+        particles.wetness.resize(Np, T(0));
+    }
+
     if (dim == 3){
         debug("This is a 3D simulation.");
     }
