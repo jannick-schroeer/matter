@@ -45,12 +45,17 @@ void Simulation::applyRain2P(){
     }
 
     // pass 2: wet the particles near the top of their column
-#pragma omp parallel for num_threads(n_threads)
+    T applied = 0;
+#pragma omp parallel for num_threads(n_threads) reduction(+:applied)
     for(int p = 0; p < Np; p++){
         int c = to_grid_column(particles.x[p]);
-        if (particles.x[p](1) >= particles.column_top[c] - rain_penetration_depth * dx)
-            particles.wetness[p] = std::min(T(1), particles.wetness[p] + rain_per_step);
+        if (particles.x[p](1) >= particles.column_top[c] - rain_penetration_depth * dx) {
+            T previous = particles.wetness[p];
+            particles.wetness[p] = std::min(T(1), previous + rain_per_step);
+            applied += particles.wetness[p] - previous;
+        }
     }
+    rain_wetness_applied += applied;
 }
 
 
@@ -67,14 +72,27 @@ void Simulation::diffuseWetness(){
     debug("diffuseWetness");
 #endif
 
-    T c_raw = rain_diffusion_rate * dt * one_over_dx * one_over_dx;
+    bool vertical = rain_transport == WetnessTransport::Vertical;
+    T c_raw = std::max(T(0), (vertical ? 4 : 1) * rain_diffusion_rate * dt * one_over_dx * one_over_dx);
     // clamp c so we dont give away more than a node has.
+    constexpr int max_substeps = 32;
+    T max_substep_c = vertical ? T(0.5) :
 #ifdef THREEDIM
-    T c = std::clamp(c_raw, T(0), T(0.9 / 6.0));
+        T(0.9 / 6.0);
 #else
-    T c = std::clamp(c_raw, T(0), T(0.9 / 4.0));
+        T(0.9 / 4.0);
 #endif
+    int allowed_substeps = rain_substeps ? max_substeps : 1;
+    T effective_c = std::min(c_raw, allowed_substeps * max_substep_c);
+    if (c_raw > effective_c && !wetness_rate_cap_warned) {
+        std::cout << "Warning: wetness transport step limit reduces the requested diffusion rate." << std::endl;
+        wetness_rate_cap_warned = true;
+    }
+    int substeps = std::max(1, int(std::ceil(effective_c / max_substep_c)));
+    T c = effective_c / substeps;
+    std::vector<T> original_wetness = grid.wetness;
 
+    for (int step = 0; step < substeps; ++step) {
 
 #ifdef THREEDIM
 #pragma omp parallel for collapse(2) num_threads(n_threads)
@@ -103,23 +121,34 @@ void Simulation::diffuseWetness(){
                 T wetness_delta = 0;
                 T m_i = grid.mass[index];
 
-                // helper function for visiting a neighbor
-                auto visit_neighbor = [&](unsigned int neighbor){
-                    T m_neighbor = grid.mass[neighbor];
-                    if (m_neighbor> 0){      // only exchange with nodes that have material
-                        // exchange is weighted based on the neighbors mass relative to the nodes mass
-                        wetness_delta += (std::min(m_i, m_neighbor) / m_i) * (grid.wetness[neighbor] - wetness);
-                    }
-                };
-
-                if (i > 0)      visit_neighbor(indNd(i-1,j, k));
-                if (i < Nx - 1) visit_neighbor(indNd(i+1,j, k));
-                if (j > 0)      visit_neighbor(indNd(i,j-1, k));
-                if (j < Ny - 1) visit_neighbor(indNd(i,j+1, k));
+                if (!vertical) {
+                    auto visit_neighbor = [&](unsigned int neighbor){
+                        T m_neighbor = grid.mass[neighbor];
+                        if (m_neighbor > 0)
+                            wetness_delta += (std::min(m_i, m_neighbor) / m_i) * (grid.wetness[neighbor] - wetness);
+                    };
+                    if (i > 0) visit_neighbor(indNd(i-1,j,k));
+                    if (i < Nx - 1) visit_neighbor(indNd(i+1,j,k));
+                    if (j > 0) visit_neighbor(indNd(i,j-1,k));
+                    if (j < Ny - 1) visit_neighbor(indNd(i,j+1,k));
 #ifdef THREEDIM
-                if (k > 0)      visit_neighbor(indNd(i,j,k-1));
-                if (k < Nz - 1) visit_neighbor(indNd(i,j,k+1));
+                    if (k > 0) visit_neighbor(indNd(i,j,k-1));
+                    if (k < Nz - 1) visit_neighbor(indNd(i,j,k+1));
 #endif
+                } else {
+                if (j > 0) {
+                    unsigned int below = indNd(i,j-1,k);
+                    T m_below = grid.mass[below];
+                    if (m_below > 0)
+                        wetness_delta -= (std::min(m_i, m_below) / m_i) * wetness * (1 - grid.wetness[below]);
+                }
+                if (j < Ny - 1) {
+                    unsigned int above = indNd(i,j+1,k);
+                    T m_above = grid.mass[above];
+                    if (m_above > 0)
+                        wetness_delta += (std::min(m_i, m_above) / m_i) * grid.wetness[above] * (1 - wetness);
+                }
+                }
                 /* temporarily stores new wetness values.
                  * Will be swapped with wetness in the end of this function.
                  *
@@ -133,6 +162,8 @@ void Simulation::diffuseWetness(){
 
     // finally swap and restore invariant.
     std::swap(grid.wetness, grid.wetness_old);
+    }
+    grid.wetness_old.swap(original_wetness);
 
 } // end diffuseWetness
 

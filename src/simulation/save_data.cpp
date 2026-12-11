@@ -448,7 +448,7 @@ void Simulation::saveInfo(){
              << q_min               << "\n"   // 18
              << p_min               << "\n"   // 19
              << q_cohesion          << "\n"   // 20
-             << xi                  << "\n"   // 21
+             << xi_c                  << "\n"   // 21
              << M                   << "\n"   // 22
              << beta                << "\n"   // 23
              << p0                  << "\n"   // 24

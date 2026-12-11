@@ -78,11 +78,23 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
             // trial stresses
             T p_trial = -K * hencky_trace;
             T q_trial = e_mu_prefac * hencky_deviatoric_norm;
-            T p_wetness = particles.wetness[p];
-            // 0.37 is max M decrease when fully wet for now
-            T M_soaked = M * (1 - 0.37 * p_wetness);
-            T q_cohesion_soaked =  q_cohesion * (1 - 0.8 * p_wetness);
-            T q_yield = M_soaked * p_trial + q_cohesion_soaked;
+            T wetness   = particles.wetness[p]; // between 0 and 1
+            T damage = particles.eps_pl_dev[p];
+
+            // wetness lowers the starting M and c
+            T M_wet = M            * (1 - rain_friction_loss  * wetness);
+            T c_wet = q_cohesion   * (1 - rain_cohesion_loss  * wetness);
+
+            // softening c: the more damage the lower the c
+            T xi_p   = xi_c * (1 + rain_xi_c_boost * wetness);
+            T c_soft = c_wet * std::exp(-xi_p * damage);
+
+            // softening M: the more damage the lower the M
+            T M_soft = M_wet * (friction_residual + (1 - friction_residual) * std::exp(-xi_M * damage));
+            // protect against 0-Division
+            M_soft   = std::max(M_soft, 1e-10);
+
+            T q_yield = M_soft * p_trial + c_soft;
             // checks if the material yields. M is the friction, p the pressure
 
             // left of tip
@@ -97,7 +109,7 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
                 // Move p and q to the tip exactly to the tip
                 plastic_count++;
 
-                T p_proj = -q_cohesion_soaked/M_soaked; // larger than p_trial
+                T p_proj = -c_soft/M_soft; // larger than p_trial
                 hencky = -p_proj/(K*dim) * TV::Ones();
                 particles.F[p] = svd.matrixU() * hencky.array().exp().matrix().asDiagonal() * svd.matrixV().transpose();
 
@@ -136,7 +148,7 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
             T q_trial = e_mu_prefac * hencky_deviatoric_norm;
 
             T p_tip_orig = -q_cohesion/M;
-            T p_tip      = p_tip_orig * std::exp(-xi * particles.eps_pl_dev[p]);
+            T p_tip      = p_tip_orig * std::exp(-xi_c * particles.eps_pl_dev[p]);
             T p_shift = 0;
             if (use_pradhana)
                 p_shift = -K * particles.eps_pl_vol_pradhana[p]; // Negative if volume gain!
@@ -149,7 +161,7 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
             if ((p_trial+p_shift) <= p_tip){
                 plastic_count++;
 
-                T p_proj = p_tip_orig * std::exp(-xi * particles.eps_pl_dev[p]); // > p_trial
+                T p_proj = p_tip_orig * std::exp(-xi_c * particles.eps_pl_dev[p]); // > p_trial
                 hencky = -p_proj/(K*dim) * TV::Ones();
                 particles.F[p] = svd.matrixU() * hencky.array().exp().matrix().asDiagonal() * svd.matrixV().transpose();
 
@@ -175,7 +187,7 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
                 plastic_count++;
 
                 T temp_eps_pl_dev = particles.eps_pl_dev[p] + (hencky_deviatoric_norm - q_yield / e_mu_prefac);
-                T p_proj          = p_tip_orig * std::exp(-xi * temp_eps_pl_dev);
+                T p_proj          = p_tip_orig * std::exp(-xi_c * temp_eps_pl_dev);
 
                 // if left of tip: project from p_trial to p_proj
                 if ((p_trial+p_shift) < p_proj){
@@ -214,11 +226,11 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
             T q_trial = e_mu_prefac * hencky_deviatoric_norm;
 
             // yield
-            T q_yield = q_min + (q_max - q_min) * exp(-xi * particles.eps_pl_dev[p]);
+            T q_yield = q_min + (q_max - q_min) * exp(-xi_c * particles.eps_pl_dev[p]);
 
             //////////////// Only for capped von Mises /////////////////
             T p_trial = -K * hencky_trace;
-            if (p_trial < p_min * exp(-xi * particles.eps_pl_vol[p])){
+            if (p_trial < p_min * exp(-xi_c * particles.eps_pl_vol[p])){
                 T delta_gamma = q_trial / f_mu_prefac;
                 eps_pl_vol_inst = -p_trial/K;
                 particles.F[p] = svd.matrixU() * svd.matrixV().transpose();
@@ -232,7 +244,7 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
                 plastic_count++;
                 T delta_gamma;
 
-                if (visc_exponent == 1 && xi == 0){
+                if (visc_exponent == 1 && xi_c == 0){
                     if (use_duvaut_lions_formulation){
                         delta_gamma = (q_trial-q_yield) / (f_mu_prefac*(1+visc_time/dt));
                     }
@@ -256,8 +268,8 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
                             exit = 1;
                         }
 
-                        q_yield = q_min + (q_max - q_min) * exp(-xi * (particles.eps_pl_dev[p] + (1.0/d_prefac) * delta_gamma));
-                        T q_yield_diff = -xi / d_prefac * (q_max - q_min) * exp(-xi * (particles.eps_pl_dev[p] + (1.0/d_prefac) * delta_gamma));
+                        q_yield = q_min + (q_max - q_min) * exp(-xi_c * (particles.eps_pl_dev[p] + (1.0/d_prefac) * delta_gamma));
+                        T q_yield_diff = -xi_c / d_prefac * (q_max - q_min) * exp(-xi_c * (particles.eps_pl_dev[p] + (1.0/d_prefac) * delta_gamma));
 
                                                 
                         if (use_duvaut_lions_formulation){
@@ -535,21 +547,21 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
             bool perform_rma;
             T p_c;
             if (hardening_law == HardeningLaw::ExpoExpl){ // Exponential Explicit Hardening
-                p_c = std::max(stress_tolerance, p0 * std::exp(-xi*particles.eps_pl_vol[p]));
+                p_c = std::max(stress_tolerance, p0 * std::exp(-xi_c*particles.eps_pl_vol[p]));
                    perform_rma =       MCCRMAExplicit(p_stress, q_stress, exit, mu_1, p_c, beta, mu, K, f_mu_prefac);
                 // perform_rma = MCCRMAExplicitOnevar(p_stress, q_stress, exit, mu_1, p_c, beta, mu, K);
             }
             else if (hardening_law == HardeningLaw::SinhExpl){ // Sinh Explicit Hardening
-                p_c = std::max(stress_tolerance, K * std::sinh(-xi*particles.eps_pl_vol[p] + std::asinh(p0/K)));
+                p_c = std::max(stress_tolerance, K * std::sinh(-xi_c*particles.eps_pl_vol[p] + std::asinh(p0/K)));
                    perform_rma =       MCCRMAExplicit(p_stress, q_stress, exit, mu_1, p_c, beta, mu, K, f_mu_prefac);
                 // perform_rma = MCCRMAExplicitOnevar(p_stress, q_stress, exit, mu_1, p_c, beta, mu, K);
             }
             else if (hardening_law == HardeningLaw::ExpoImpl){ // Exponential Implicit Hardening
-                   perform_rma = MCCRMAImplicitExponentialOnevar(p_stress, q_stress, exit, mu_1, p0, beta, mu, K, xi, particles.eps_pl_vol[p]);
+                   perform_rma = MCCRMAImplicitExponentialOnevar(p_stress, q_stress, exit, mu_1, p0, beta, mu, K, xi_c, particles.eps_pl_vol[p]);
                 // perform_rma =       MCCRMAImplicitExponential(p_stress, q_stress, exit, mu_1, p0, beta, mu, K, xi, f_mu_prefac, particles.eps_pl_vol[p]);
             }
             else if (hardening_law == HardeningLaw::SinhImpl) {
-                   perform_rma = MCCRMAImplicitSinhOnevar(p_stress, q_stress, exit, mu_1, p0, beta, mu, K, xi, particles.eps_pl_vol[p]);
+                   perform_rma = MCCRMAImplicitSinhOnevar(p_stress, q_stress, exit, mu_1, p0, beta, mu, K, xi_c, particles.eps_pl_vol[p]);
                 // perform_rma = <no alternative at the moment>
             }
             else{
@@ -570,10 +582,10 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
 
                 if (q_trial > (q_stress + stress_tolerance)) {
                     if (hardening_law == HardeningLaw::ExpoImpl){
-                        p_c = std::max( p0 * std::exp(-xi*particles.eps_pl_vol[p]) ,                    p_stress + stress_tolerance );
+                        p_c = std::max( p0 * std::exp(-xi_c*particles.eps_pl_vol[p]) ,                    p_stress + stress_tolerance );
                     }
                     else if (hardening_law == HardeningLaw::SinhImpl){
-                        p_c = std::max( K * std::sinh(-xi*particles.eps_pl_vol[p] + std::asinh(p0/K)) , p_stress + stress_tolerance );
+                        p_c = std::max( K * std::sinh(-xi_c*particles.eps_pl_vol[p] + std::asinh(p0/K)) , p_stress + stress_tolerance );
                     }
                     T p_special = p_stress + beta * p_c + stress_tolerance; // always larger than 0
 
@@ -631,21 +643,21 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
                 // perform_rma = MCCRMAExplicitOnevar(p_stress, q_stress, exit, M, p0, beta, mu, K);
             }
             else if (hardening_law == HardeningLaw::ExpoExpl){ // Exponential Explicit Hardening
-                p_c = std::max(stress_tolerance, p0*std::exp(-xi*particles.eps_pl_vol[p]));
+                p_c = std::max(stress_tolerance, p0*std::exp(-xi_c*particles.eps_pl_vol[p]));
                    perform_rma =       MCCRMAExplicit(p_stress, q_stress, exit, M, p_c, beta, mu, K, f_mu_prefac);
                 // perform_rma = MCCRMAExplicitOnevar(p_stress, q_stress, exit, M, p_c, beta, mu, K);
             }
             else if (hardening_law == HardeningLaw::SinhExpl){ // Sinh Explicit Hardening
-                p_c = std::max(stress_tolerance, K*std::sinh(-xi*particles.eps_pl_vol[p] + std::asinh(p0/K)));
+                p_c = std::max(stress_tolerance, K*std::sinh(-xi_c*particles.eps_pl_vol[p] + std::asinh(p0/K)));
                    perform_rma =       MCCRMAExplicit(p_stress, q_stress, exit, M, p_c, beta, mu, K, f_mu_prefac);
                 // perform_rma = MCCRMAExplicitOnevar(p_stress, q_stress, exit, M, p_c, beta, mu, K);
             }
             else if (hardening_law == HardeningLaw::ExpoImpl){ // Exponential Implicit Hardening
-                   perform_rma = MCCRMAImplicitExponentialOnevar(p_stress, q_stress, exit, M, p0, beta, mu, K, xi, particles.eps_pl_vol[p]);
+                   perform_rma = MCCRMAImplicitExponentialOnevar(p_stress, q_stress, exit, M, p0, beta, mu, K, xi_c, particles.eps_pl_vol[p]);
                 // perform_rma =       MCCRMAImplicitExponential(p_stress, q_stress, exit, M, p0, beta, mu, K, xi, f_mu_prefac, particles.eps_pl_vol[p]);
             }
             else if (hardening_law == HardeningLaw::SinhImpl) {
-                perform_rma = MCCRMAImplicitSinhOnevar(p_stress, q_stress, exit, M, p0, beta, mu, K, xi, particles.eps_pl_vol[p]);
+                perform_rma = MCCRMAImplicitSinhOnevar(p_stress, q_stress, exit, M, p0, beta, mu, K, xi_c, particles.eps_pl_vol[p]);
             }
             else{
                 debug("You specified an invalid HARDENING LAW!");
@@ -741,10 +753,10 @@ void Simulation::plasticity(unsigned int p, unsigned int & plastic_count, TM & F
 
                 if (use_mibf){
                     if (hardening_law == HardeningLaw::ExpoImpl){
-                        p_c = std::max(T(0), p0 * std::exp(-xi*particles.eps_pl_vol[p]));
+                        p_c = std::max(T(0), p0 * std::exp(-xi_c*particles.eps_pl_vol[p]));
                     }
                     else if (hardening_law == HardeningLaw::SinhImpl){
-                        p_c = std::max(T(0), K * std::sinh(-xi*particles.eps_pl_vol[p] + std::asinh(p0/K)));
+                        p_c = std::max(T(0), K * std::sinh(-xi_c*particles.eps_pl_vol[p] + std::asinh(p0/K)));
                     }
 
                     if ( (p_stress < -beta * p_c + stress_tolerance) || (p_stress > p_c - stress_tolerance) ){

@@ -66,6 +66,13 @@ PYBIND11_MODULE(matter, m) {
 #endif
 
     // ---------------- Enums ----------------
+    py::enum_<WetnessTransport>(m, "WetnessTransport")
+        .value("Vertical", WetnessTransport::Vertical)
+        .value("Diffuse", WetnessTransport::Diffuse);
+    py::enum_<WetnessG2P>(m, "WetnessG2P")
+        .value("Relative", WetnessG2P::Relative)
+        .value("AdditiveDelta", WetnessG2P::AdditiveDelta);
+
     py::enum_<PlateType>(m, "PlateType")
         .value("top", PlateType::top)
         .value("bottom", PlateType::bottom)
@@ -425,6 +432,9 @@ PYBIND11_MODULE(matter, m) {
         .def_readwrite("rain", &Simulation::rain)
         .def_readwrite("rain_rate", &Simulation::rain_rate)
         .def_readwrite("rain_diffusion_rate", &Simulation::rain_diffusion_rate)
+        .def_readwrite("rain_transport", &Simulation::rain_transport)
+        .def_readwrite("rain_substeps", &Simulation::rain_substeps)
+        .def_readwrite("rain_g2p", &Simulation::rain_g2p)
         .def_readwrite("rain_penetration_depth", &Simulation::rain_penetration_depth)
         .def_readwrite("gravity_time", &Simulation::gravity_time)
         .def_readwrite("Lx", &Simulation::Lx)
@@ -445,12 +455,17 @@ PYBIND11_MODULE(matter, m) {
         .def_readwrite("E", &Simulation::E)
         .def_readwrite("nu", &Simulation::nu)
         .def_readwrite("stress_tolerance", &Simulation::stress_tolerance)
-        .def_readwrite("xi", &Simulation::xi)
+        .def_readwrite("xi_c", &Simulation::xi_c)
         .def_readwrite("q_max", &Simulation::q_max)
         .def_readwrite("q_min", &Simulation::q_min)
         .def_readwrite("p_min", &Simulation::p_min)
         .def_readwrite("M", &Simulation::M)
         .def_readwrite("q_cohesion", &Simulation::q_cohesion)
+        .def_readwrite("rain_friction_loss", &Simulation::rain_friction_loss)
+        .def_readwrite("rain_cohesion_loss", &Simulation::rain_cohesion_loss)
+        .def_readwrite("rain_xi_c_boost", &Simulation::rain_xi_c_boost)
+        .def_readwrite("friction_residual", &Simulation::friction_residual)
+        .def_readwrite("xi_M", &Simulation::xi_M)
         .def_readwrite("visc_exponent", &Simulation::visc_exponent)
         .def_readwrite("visc_time", &Simulation::visc_time)
         .def_readwrite("use_duvaut_lions_formulation", &Simulation::use_duvaut_lions_formulation)

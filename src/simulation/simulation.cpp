@@ -212,6 +212,12 @@ void Simulation::simulate(){
     current_time_step = 0;
     time = 0;
     frame = 0;
+    rain_wetness_applied = 0;
+    wetness_clamp_added = 0;
+    wetness_clamp_removed = 0;
+    wetness_clamp_below_count = 0;
+    wetness_clamp_above_count = 0;
+    wetness_rate_cap_warned = false;
     final_time = end_frame * frame_dt;
 
     if (save_sim){
@@ -261,6 +267,17 @@ void Simulation::simulate(){
     std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now();
     runtime_total = std::chrono::duration_cast<std::chrono::milliseconds>(end - begin).count();
     std::cout << "Simulation took " << runtime_total << " milliseconds" << std::endl;
+    if (rain) {
+        if (rain_wetness_applied > 0) {
+            std::cout << "Clamping relative to applied rain: added = "
+                      << 100 * wetness_clamp_added / rain_wetness_applied
+                      << "%, removed = " << 100 * wetness_clamp_removed / rain_wetness_applied
+                      << "%" << std::endl;
+        } else {
+            std::cout << "Clamping relative to applied rain: unavailable (no rain applied); added = "
+                      << wetness_clamp_added << ", removed = " << wetness_clamp_removed << std::endl;
+        }
+    }
     debug("Runtime P2G     = ", runtime_p2g     * 1000.0, " milliseconds");
     debug("Runtime G2P     = ", runtime_g2p     * 1000.0, " milliseconds");
     debug("Runtime Euler   = ", runtime_euler   * 1000.0, " milliseconds");
