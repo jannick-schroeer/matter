@@ -55,7 +55,7 @@ public:
   bool save_avg = false;
   bool use_mibf = false;
   bool use_basal_friction_field = false; // use basal_friction_field instead of obj->friction
-  bool use_musl = false;
+  bool use_musl = false; // if set to true we use the updated stress in the plasticity projection directly.
   bool use_sparse = false;
   bool calculate_energy = false;
   bool save_rigid_geometry = true; // per-frame world-space OBJ of all movables (movables_fX.obj)
@@ -94,6 +94,34 @@ public:
   T nu = 0.3; // Poisson's ratio (3D)
   T stress_tolerance = 1e-5; // only used in some models
   T xi = 0; // softening/hardening parameter
+
+  // begin rain parameters
+  /**
+     * Whether rain is enabled.
+     *
+     * At the beginning of each simulation step, surface particles gain wetness
+     * according to `rain_rate`. A particle is considered near the surface if it
+     * lies within `rain_penetration_depth` of the highest particle (y-coord) in its
+     * horizontal column (x in 2D; x-z in 3D).
+     *
+     * Particle wetness is then transferred to the grid, where it spreads
+     * according to `rain_diffusion_rate`.
+   */
+  bool rain = false;
+  /**
+   * The rate with which it rains. Affects how fast particles at the surface get wet.
+   */
+  T rain_rate = 1.0;
+  /**
+   * The rate at which rainwater spreads through the grid.
+   */
+  T rain_diffusion_rate = 1e-2;
+  /**
+  * Maximum depth that rain penetrates below the surface.
+  * Is measured in terms of grid spacing dx.
+  */
+  T rain_penetration_depth =1.0;
+  // end rain parameters
 
   // Von Mises:
   T q_max = 100;
@@ -154,6 +182,8 @@ public:
   void remeshFixedInit(unsigned int sfx, unsigned int sfy, unsigned int sfz);
   void remeshFixedCont();
   void P2G();
+  void applyRain2P();
+  void diffuseWetness();
   void explicitEulerUpdate();
   void G2P();
   void deformationUpdate();
@@ -236,6 +266,18 @@ private:
       return (i*Ny + j); 
   }
 #endif
+
+  /**
+   * Returns the flattened grid index for a 2D or 3D grid node.
+   * In 2D, `k` is ignored.
+   */
+    inline unsigned int indNd(unsigned int i, unsigned int j, unsigned int k) {
+#ifdef THREEDIM
+      return ind(i, j, k);
+#else
+      return ind(i, j);
+#endif
+  }
 
   T min_x_init;
   T max_x_init;

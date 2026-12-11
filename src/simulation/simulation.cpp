@@ -105,6 +105,11 @@ void Simulation::simulate(){
         return;
     }
 
+    if (pbc && rain){
+        debug("rain is not supported with pbc");
+        return;
+    }
+
     if (dim == 3){
         debug("This is a 3D simulation.");
     }
@@ -324,11 +329,15 @@ void Simulation::advanceStep(){
 
     timer t_p2g; t_p2g.start();
     if (!use_sparse) {
+        if (rain) {
+            applyRain2P();
+        }
         P2G();
     } 
     else {
         P2GSparseScan();
     }
+
     t_p2g.stop(); runtime_p2g += t_p2g.get_timing();
 
     timer t_euler; t_euler.start();
@@ -346,6 +355,9 @@ void Simulation::advanceStep(){
 
     timer t_g2p; t_g2p.start();
     if (!use_sparse) {
+        if (rain) {
+            diffuseWetness();
+        }
         G2P();
     } 
     else {

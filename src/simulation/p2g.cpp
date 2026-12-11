@@ -13,6 +13,7 @@ void Simulation::P2G(){
     {
         std::vector<TV> grid_v_local(grid_nodes, TV::Zero() );
         std::vector<T> grid_mass_local(grid_nodes);
+        std::vector<T> grid_wetness_local(grid_nodes);
         std::vector<T> grid_friction_local(grid_nodes);
         std::vector<TV> grid_force_local(grid_nodes, TV::Zero() );
 
@@ -65,6 +66,9 @@ void Simulation::P2G(){
                         if (weight > 1e-25){
                             grid_mass_local[ind(i,j,k)]  += weight;
                             grid_v_local[ind(i,j,k)]     += particles.v[p] * weight;
+                            if (rain) {
+                                grid_wetness_local[ind(i,j,k)]     += particles.wetness[p] * weight;
+                            }
                             grid_force_local[ind(i,j,k)] += tau * weight_grad;
                             if (flip_ratio < 0){ // APIC
                                 TV posdiffvec = TV::Zero();
@@ -86,6 +90,9 @@ void Simulation::P2G(){
                     if (weight > 1e-25){
                         grid_mass_local[ind(i,j)]  += weight;
                         grid_v_local[ind(i,j)]     += particles.v[p] * weight;
+                        if (rain) {
+                            grid_wetness_local[ind(i,j)]     += particles.wetness[p] * weight;
+                        }
                         grid_force_local[ind(i,j)] += tau * weight_grad;
                         if (flip_ratio < 0){ // APIC
                             TV posdiffvec = TV::Zero();
@@ -106,6 +113,9 @@ void Simulation::P2G(){
             for (int l = 0; l<grid_nodes; l++){
                 grid.mass[l]          += grid_mass_local[l];
                 grid.v[l]             += grid_v_local[l];
+                if (rain) {
+                    grid.wetness[l]        += grid_wetness_local[l];
+                }
                 grid.force[l]         += grid_force_local[l];
                 if (use_mibf)
                     grid.friction[l]  += grid_friction_local[l];
@@ -121,10 +131,19 @@ void Simulation::P2G(){
     #pragma omp parallel for num_threads(n_threads)
     for (int l = 0; l<grid_nodes; l++){
         T mi = grid.mass[l];
-        if (mi > 0)
+        if (mi > 0) {
             grid.v[l] /= mi;
-        else
+            if (rain) {
+                grid.wetness[l] /= mi;
+            }
+        }
+        else {
             grid.v[l].setZero();
+            if (rain) {
+                grid.wetness[l] = 0;
+            }
+        }
+
         //grid.v[l] = (mi > 0) ? grid.v[l]/mi : TV::Zero(); // condition ? result_if_true : result_if_false
         if (use_mibf)
             grid.friction[l] /= mi;

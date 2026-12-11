@@ -11,6 +11,17 @@ void Simulation::resizeGrid(){
         grid.friction.resize(grid_nodes); 
         std::fill( grid.friction.begin(), grid.friction.end(), 0.0 );
     }
+    if (rain) {
+        grid.wetness.resize(grid_nodes); std::fill( grid.wetness.begin(), grid.wetness.end(), 0.0);
+        grid.wetness_old.resize(grid_nodes); std::fill( grid.wetness_old.begin(), grid.wetness_old.end(), 0.0);
+#ifdef THREEDIM
+        particles.column_top.resize(Nx*Nz); std::fill( particles.column_top.begin(), particles.column_top.end(), 0.0);
+#else
+        particles.column_top.resize(Nx); std::fill( particles.column_top.begin(), particles.column_top.end(), 0.0);
+#endif
+
+
+    }
 }
 
 void Simulation::resetSparseGridScan() {

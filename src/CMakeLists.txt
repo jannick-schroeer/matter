@@ -20,7 +20,8 @@ add_executable(mpm
 			   simulation/position_update.cpp
 			   simulation/musl.cpp
 			   simulation/pbc.cpp
-			   )
+			   simulation/water_interaction.cpp
+)
 
 # Enable LTO for mpm only (not GoogleTest) to avoid CMP0069 warnings from third-party targets
 if(ipo_supported)
