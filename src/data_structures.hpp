@@ -25,7 +25,6 @@ public:
       tau.resize(Np); std::fill( tau.begin(), tau.end(), TM::Zero() );
 
       Ed.resize(Np); std::fill( Ed.begin(), Ed.end(), 0.0 );
-      wetness.resize(Np); std::fill( wetness.begin(), wetness.end(), 0.0 );
 
   }
 
