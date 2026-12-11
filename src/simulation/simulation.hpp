@@ -58,6 +58,7 @@ public:
   bool use_musl = false;
   bool use_sparse = false;
   bool calculate_energy = false;
+  bool save_rigid_geometry = true; // per-frame world-space OBJ of all movables (movables_fX.obj)
 
   TV gravity = TV::Zero();
 

@@ -196,6 +196,14 @@ void Simulation::simulate(){
     debug("Particle volume:     ", particle_volume);
     debug("Particle mass:       ", particle_mass);
 
+    for (auto& obj : objects){
+        MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get());
+        if (movable && movable->geometry_resolution() > 0.5 * dx * (1 + 1e-6)){
+            debug("WARNING: '", movable->name, "' has SDF voxel size ", movable->geometry_resolution(),
+                  " > dx/2 = ", 0.5 * dx, "; thin parts may let particles leak through.");
+        }
+    }
+
     current_time_step = 0;
     time = 0;
     frame = 0;

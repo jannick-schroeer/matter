@@ -28,6 +28,7 @@
 #include "../src/objects/object_silo.hpp"
 #include "../src/objects/movable/movable_general.hpp"
 #include "../src/objects/movable/movable_box.hpp"
+#include "../src/objects/movable/movable_mesh.hpp"
 
 #ifdef USE_VDB
 #include "../src/objects/object_vdb.hpp"
@@ -209,7 +210,8 @@ PYBIND11_MODULE(matter, m) {
 #ifdef THREEDIM
         .def_readwrite("angular_velocity", &MovableGeneral::angular_velocity)
         .def_readwrite("angular_torque", &MovableGeneral::angular_torque)
-        .def_readwrite("inertia_tensor", &MovableGeneral::inertia_tensor);
+        .def_readwrite("inertia_tensor", &MovableGeneral::inertia_tensor)
+        .def_readwrite("rotation", &MovableGeneral::rotation);
 #else
         .def_readwrite("orientation", &MovableGeneral::orientation)
         .def_readwrite("angular_velocity", &MovableGeneral::angular_velocity)
@@ -240,6 +242,60 @@ PYBIND11_MODULE(matter, m) {
              py::arg("angular_velocity") = 0,
              py::arg("orientation") = 0)
         .def_readwrite("size", &MovableBox::size);
+#endif
+
+#ifdef THREEDIM
+    py::class_<MovableMesh, MovableGeneral>(m, "MovableMesh")
+        .def(py::init<const std::string&, BC, T, std::string, bool, TV, T, T, T, unsigned int, T, T, unsigned int, TM, TV, TV>(),
+             py::arg("filename"),
+             py::arg("bc") = BC::NoSlip, py::arg("friction") = 0.0,
+             py::arg("name") = "movable_mesh", py::arg("force_calc") = true,
+             py::arg("center_of_mass") = TV::Zero(),
+             py::arg("mass") = -1, py::arg("density") = -1,
+             py::arg("scale") = 1, py::arg("max_triangles") = 0,
+             py::arg("sdf_voxel_size") = -1, py::arg("hole_fill_radius") = 0,
+             py::arg("max_contact_samples") = 128,
+             py::arg("rotation") = TM::Identity(),
+             py::arg("linear_velocity") = TV::Zero(),
+             py::arg("angular_velocity") = TV::Zero(),
+             "Load a rigid body from an .obj or .ply file. Give either mass or density. "
+             "center_of_mass is the world position of the computed centre of mass.")
+        .def(py::init<const std::vector<TV>&, const std::vector<mesh::Triangle>&, BC, T, std::string, bool, TV, T, T, T, unsigned int, T, T, unsigned int, TM, TV, TV>(),
+             py::arg("vertices"), py::arg("triangles"),
+             py::arg("bc") = BC::NoSlip, py::arg("friction") = 0.0,
+             py::arg("name") = "movable_mesh", py::arg("force_calc") = true,
+             py::arg("center_of_mass") = TV::Zero(),
+             py::arg("mass") = -1, py::arg("density") = -1,
+             py::arg("scale") = 1, py::arg("max_triangles") = 0,
+             py::arg("sdf_voxel_size") = -1, py::arg("hole_fill_radius") = 0,
+             py::arg("max_contact_samples") = 128,
+             py::arg("rotation") = TM::Identity(),
+             py::arg("linear_velocity") = TV::Zero(),
+             py::arg("angular_velocity") = TV::Zero(),
+             "Build a rigid body from (N,3) vertices and (M,3) triangle indices.")
+        .def_readonly("source_file", &MovableMesh::source_file)
+        .def_readonly("scale", &MovableMesh::scale)
+        .def_readonly("vertices", &MovableMesh::vertices)
+        .def_readonly("triangles", &MovableMesh::triangles)
+        .def_readwrite("contact_samples", &MovableMesh::contact_samples)
+        .def_readonly("local_min", &MovableMesh::local_min)
+        .def_readonly("local_max", &MovableMesh::local_max)
+        .def_readonly("center_of_mass_offset", &MovableMesh::center_of_mass_offset)
+        .def_readonly("volume", &MovableMesh::volume)
+        .def_readonly("watertight", &MovableMesh::watertight)
+        .def_readwrite("use_contact_patch", &MovableMesh::use_contact_patch)
+        .def_readwrite("contact_patch_tolerance", &MovableMesh::contact_patch_tolerance)
+        .def_readwrite("ray_cast_penetration", &MovableMesh::ray_cast_penetration)
+        .def("inside", &MovableMesh::inside, py::arg("x"))
+        .def("normal", &MovableMesh::normal, py::arg("x"))
+        .def("signed_distance", &MovableMesh::signed_distance, py::arg("x"))
+        .def("penetration_depth", &MovableMesh::penetration_depth, py::arg("x"), py::arg("exit_dir"))
+        .def("world_to_local", &MovableMesh::world_to_local, py::arg("x"))
+        .def("local_to_world", &MovableMesh::local_to_world, py::arg("x"))
+        .def("aabb_half_extents", &MovableMesh::aabb_half_extents)
+        .def("get_all_corners", &MovableMesh::get_all_corners)
+        .def("compute_contact_point", &MovableMesh::compute_contact_point, py::arg("normal_axis"), py::arg("normal_sign"))
+        .def("geometry_resolution", &MovableMesh::geometry_resolution);
 #endif
 
 #ifdef THREEDIM
@@ -356,6 +412,7 @@ PYBIND11_MODULE(matter, m) {
         .def_readwrite("use_musl", &Simulation::use_musl)
         .def_readwrite("use_sparse", &Simulation::use_sparse)
         .def_readwrite("calculate_energy", &Simulation::calculate_energy)
+        .def_readwrite("save_rigid_geometry", &Simulation::save_rigid_geometry)
         .def_readwrite("gravity", &Simulation::gravity)
         .def_readwrite("max_dt", &Simulation::max_dt)
         .def_readwrite("min_dt", &Simulation::min_dt)
@@ -435,6 +492,9 @@ PYBIND11_MODULE(matter, m) {
             self.objects.push_back(std::make_unique<MovableBox>(obj));
         }, py::arg("object"))
 #ifdef THREEDIM
+        .def("add_object", [](Simulation& self, const MovableMesh& obj) {
+            self.objects.push_back(std::make_unique<MovableMesh>(obj)); // SDF is shared, not copied
+        }, py::arg("object"))
         .def("add_object", [](Simulation& self, const ObjectSilo& obj) {
             self.objects.push_back(std::make_unique<ObjectSilo>(obj));
         }, py::arg("object"))

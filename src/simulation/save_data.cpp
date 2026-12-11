@@ -474,11 +474,15 @@ void Simulation::saveTiming(){
 
 void Simulation::saveRigidBodies(){
 
+    std::vector<MovableGeneral*> movables;
     for (auto& obj : objects){
-        MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get());
-        if (!movable)
-            continue;
+        if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get()))
+            movables.push_back(movable);
+    }
+    if (movables.empty())
+        return;
 
+    for (MovableGeneral* movable : movables){
         std::ofstream outFile;
         const std::string path = directory + sim_name + "/rigid_" + movable->name + ".csv";
 
@@ -492,6 +496,26 @@ void Simulation::saveRigidBodies(){
         movable->write_rigid_csv_row(outFile, frame, time);
         outFile.close();
     }
+
+    if (!save_rigid_geometry)
+        return;
+
+    const std::string obj_path = directory + sim_name + "/movables_f" + std::to_string(frame) + ".obj";
+    std::ofstream obj_file(obj_path);
+    if (!obj_file) {
+        std::cerr << "Could not open movable geometry output: " << obj_path << std::endl;
+        exit = 1;
+        return;
+    }
+    obj_file << std::setprecision(10);
+    int vertex_offset = 0;
+    for (MovableGeneral* movable : movables)
+        movable->write_obj_geometry(obj_file, vertex_offset);
+
+    if (!obj_file) {
+        std::cerr << "Failed while writing movable geometry output: " << obj_path << std::endl;
+        exit = 1;
+    }
 }
 
 void Simulation::saveObjectManifest(){
@@ -499,8 +523,8 @@ void Simulation::saveObjectManifest(){
 
     // Loop over all objects and add them to the manifest
     for (auto& obj : objects){
-        MovableGeneral* m = dynamic_cast<MovableGeneral*>(obj.get());
-        if (m) movables.push_back(m);
+        MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get());
+        if (movable) movables.push_back(movable);
     }
 
     if (movables.empty()) return;
@@ -511,6 +535,7 @@ void Simulation::saveObjectManifest(){
     // Manually write the manifest to the file, as we are just writing a array of objects
     out << "{\n  \"objects\": [\n";
     for (std::size_t i = 0; i < movables.size(); ++i){
+        movables[i]->write_static_geometry(directory + sim_name);
         movables[i]->write_manifest_entry(out);
         if (i + 1 < movables.size()) out << ",";
         out << "\n";
