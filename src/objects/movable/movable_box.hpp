@@ -237,6 +237,49 @@ public:
             << "\n";
     }
 
+    void write_obj_geometry(std::ostream& out, int& vertex_offset) const override {
+        out << "g " << name << "\n";
+        const TV half = (T)0.5 * size;
+#ifdef THREEDIM
+        const TV corners[] = {
+            TV(-half(0), -half(1), -half(2)),
+            TV( half(0), -half(1), -half(2)),
+            TV( half(0),  half(1), -half(2)),
+            TV(-half(0),  half(1), -half(2)),
+            TV(-half(0), -half(1),  half(2)),
+            TV( half(0), -half(1),  half(2)),
+            TV( half(0),  half(1),  half(2)),
+            TV(-half(0),  half(1),  half(2))
+        };
+        for (const TV& corner : corners) {
+            const TV world = center_of_mass + local_to_world(corner);
+            out << "v " << world(0) << " " << world(1) << " " << world(2) << "\n";
+        }
+        const int base = vertex_offset + 1;
+        out << "f " << base     << " " << base + 3 << " " << base + 2 << " " << base + 1 << "\n"
+            << "f " << base + 4 << " " << base + 5 << " " << base + 6 << " " << base + 7 << "\n"
+            << "f " << base     << " " << base + 1 << " " << base + 5 << " " << base + 4 << "\n"
+            << "f " << base + 1 << " " << base + 2 << " " << base + 6 << " " << base + 5 << "\n"
+            << "f " << base + 2 << " " << base + 3 << " " << base + 7 << " " << base + 6 << "\n"
+            << "f " << base + 3 << " " << base     << " " << base + 4 << " " << base + 7 << "\n";
+        vertex_offset += 8;
+#else
+        const TV corners[] = {
+            TV(-half(0), -half(1)),
+            TV( half(0), -half(1)),
+            TV( half(0),  half(1)),
+            TV(-half(0),  half(1))
+        };
+        for (const TV& corner : corners) {
+            const TV world = center_of_mass + local_to_world(corner);
+            out << "v " << world(0) << " " << world(1) << " 0\n";
+        }
+        const int base = vertex_offset + 1;
+        out << "f " << base << " " << base + 1 << " " << base + 2 << " " << base + 3 << "\n";
+        vertex_offset += 4;
+#endif
+    }
+
 private:
     static T default_moment_of_inertia(T mass_in, const TV& size_in) {
         // Rectangle about center of mass: I_z = m (Lx^2 + Ly^2) / 12

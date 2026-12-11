@@ -6,9 +6,8 @@
 #include <memory>
 #include <vector>
 
-// Intermediate base for dynamic rigid bodies.
+// Intermediate base for dynamic rigid bodies (ObjectGeneral + rigid motion).
 // Geometry (inside / normal) stays on concrete leaves (e.g. MovableBox).
-// This is the same as ObjectGeneral, but with additional properties for motion.
 
 class MovableGeneral : public ObjectGeneral {
 public:
@@ -197,6 +196,11 @@ public:
         return center_of_face;
     }
 
+    // Plate impulse point; default deepest contact. Override for a resting-face patch.
+    virtual TV compute_contact_patch_center(int normal_axis, int normal_sign) const {
+        return compute_contact_point(normal_axis, normal_sign);
+    }
+
     // Depth of world_point inside this shape along exit_dir
     virtual T penetration_depth(const TV& /*world_point*/, const TV& /*exit_dir*/) const {
         return (T)0;
@@ -204,12 +208,14 @@ public:
 
     virtual std::vector<TV> get_all_corners() const { return {}; }
 
-    // Resolve plate collisions using the actual contact corner.
-    // Position correction and velocity response both use compute_contact_point() so that
-    // the lever arm from Center Of Mass to corner is correct for torque and seesaw physics.
+    // Collision geometry resolution (e.g. SDF voxel size); 0 if analytic
+    virtual T geometry_resolution() const { return (T)0; }
+
+    // Resolve plate collisions at the contact point (position + velocity, with torque arm).
     void resolve_plate_collisions(const std::vector<std::unique_ptr<ObjectPlate>>& plates) {
-        if (aabb_half_extents().isZero())
+        if (aabb_half_extents().isZero()) {
             return;
+        }
 
         for (const auto& plate_ptr : plates) {
             const ObjectPlate& plate = *plate_ptr;
@@ -479,6 +485,12 @@ public:
             << "\n";
     }
 
+    // Append world-space surface to a per-frame OBJ; vertex_offset is the running index.
+    virtual void write_obj_geometry(std::ostream& /*out*/, int& /*vertex_offset*/) const {}
+
+    // Write static body-frame geometry once for posing from the CSV.
+    virtual void write_static_geometry(const std::string& /*output_directory*/) const {}
+
 private:
 #ifdef THREEDIM
     void angular_impulse_to_angular_velocity(const TV& angular_impulse) {
@@ -514,10 +526,10 @@ private:
         normal[normal_axis] = (T)normal_sign;
 
         // Actual contact point, which is the corner for MovableBox, AABB face centre for base class.
-        TV contact_point = compute_contact_point(normal_axis, normal_sign);
+        TV contact_point = compute_contact_patch_center(normal_axis, normal_sign);
         TV lever_arm = contact_point - center_of_mass;
 
-        // Relative velocity of contact point w.r.t. plate (includes ω × r_c)
+        // Relative velocity of contact point w.r.t. plate (includes omega x r_c)
         TV contact_velocity = v_object((T)0, contact_point);
         TV velocity_relative = contact_velocity - plate_velocity;
         T velocity_relative_normal = velocity_relative.dot(normal);
