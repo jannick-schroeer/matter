@@ -527,21 +527,26 @@ private:
 
         // Actual contact point, which is the corner for MovableBox, AABB face centre for base class.
         TV contact_point = compute_contact_patch_center(normal_axis, normal_sign);
+        apply_contact(normal, contact_point, plate_velocity, plate.bc, plate.friction);
+    }
+
+    // Impulse-based contact with a surface moving at surface_velocity; normal points into the body
+    void apply_contact(const TV& normal, const TV& contact_point, const TV& surface_velocity, BC bc, T contact_friction) {
         TV lever_arm = contact_point - center_of_mass;
 
-        // Relative velocity of contact point w.r.t. plate (includes omega x r_c)
+        // Relative velocity of contact point w.r.t. the surface (includes omega x r_c)
         TV contact_velocity = v_object((T)0, contact_point);
-        TV velocity_relative = contact_velocity - plate_velocity;
+        TV velocity_relative = contact_velocity - surface_velocity;
         T velocity_relative_normal = velocity_relative.dot(normal);
 
         // For NoSlip we always zero the normal component; for Slip* only if inward
         T normal_impulse = (T)0;
-        if (plate.bc == BC::NoSlip || velocity_relative_normal < (T)0) {
+        if (bc == BC::NoSlip || velocity_relative_normal < (T)0) {
             normal_impulse = -velocity_relative_normal / effective_inv_mass(lever_arm, normal);
             apply_impulse(normal_impulse * normal, contact_point);
             // Recompute contact velocity after normal impulse
             contact_velocity = v_object((T)0, contact_point);
-            velocity_relative = contact_velocity - plate_velocity;
+            velocity_relative = contact_velocity - surface_velocity;
         }
 
         // Tangential impulse
@@ -551,14 +556,14 @@ private:
             TV tangential_direction = tangential_velocity_vector / tangential_velocity;
             T effective_inv_mass_tangential = effective_inv_mass(lever_arm, tangential_direction);
 
-            if (plate.bc == BC::NoSlip) {
+            if (bc == BC::NoSlip) {
                 // Zero all tangential slip
                 apply_impulse((-tangential_velocity / effective_inv_mass_tangential) * tangential_direction, contact_point);
-            } else if (plate.bc == BC::SlipStick && plate.friction > (T)0) {
+            } else if (bc == BC::SlipStick && contact_friction > (T)0) {
                 // Coulomb friction
                 T unclamped_tangential_impulse = -tangential_velocity / effective_inv_mass_tangential; // would fully stop slip
                 T tangential_impulse = std::max(unclamped_tangential_impulse, // choose less-negative
-                                 -plate.friction * std::abs(normal_impulse)); // Coulomb limit
+                                 -contact_friction * std::abs(normal_impulse)); // Coulomb limit
                 apply_impulse(tangential_impulse * tangential_direction, contact_point);
             }
             // SlipFree: no tangential impulse
