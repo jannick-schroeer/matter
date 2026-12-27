@@ -1,11 +1,69 @@
+# Build & deps
 build/
-*.DS_Store
-postprocess/backup/
-*.vscode/
 deps/
-.pytest_cache/
-__pycache__/
-*.pyc
-.matterVenv/
+
+# Output data
 output/
+
+# IDE / OS
+.DS_Store
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+*.so
+*.egg
+*.egg-info/
+dist/
+.eggs/
+.env
+.venv
+.matterVenv/
+env/
+venv/
+pip-wheel-metadata/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# C / C++
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.exe
+*.out
+*.app
+*.dSYM/
+*.su
+*.idb
+*.pdb
+*.d
+*.map
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+install_manifest.txt
+CTestTestfile.cmake
+_deps/
+
+# Clang tooling
+compile_commands.json
+.cache/
+
+# Postprocess / misc
+postprocess/backup/
 *.mp4
+*.avi

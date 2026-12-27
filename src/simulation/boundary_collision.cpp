@@ -77,9 +77,13 @@ void Simulation::boundaryCollision(T mi, int index, TV Xi, TV& vi){
             vi = v_rel + v_object;
 
             if (obj->force_calc == true){
-                #pragma omp critical 
+                TV impulse = (mi / dt) * (vi_orig - vi);
+                #pragma omp critical
                 {
-                    obj->force += (mi / dt) * (vi_orig - vi);
+                    if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get()))
+                        movable->add_force_at(impulse, Xi);
+                    else
+                        obj->force += impulse;
                 }
             }
 

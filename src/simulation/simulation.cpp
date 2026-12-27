@@ -205,6 +205,14 @@ void Simulation::simulate(){
     debug("Particle volume:     ", particle_volume);
     debug("Particle mass:       ", particle_mass);
 
+    for (auto& obj : objects){
+        MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get());
+        if (movable && movable->geometry_resolution() > 0.5 * dx * (1 + 1e-6)){
+            debug("WARNING: '", movable->name, "' has SDF voxel size ", movable->geometry_resolution(),
+                  " > dx/2 = ", 0.5 * dx, "; thin parts may let particles leak through.");
+        }
+    }
+
     current_time_step = 0;
     time = 0;
     frame = 0;
@@ -218,8 +226,10 @@ void Simulation::simulate(){
 
     if (save_sim){
         saveInfo();
-        saveParticleData();
+        if (Np > 0) saveParticleData();
         saveForces();
+        saveRigidBodies();
+        saveObjectManifest();
     }
 
     // Total runtime of simulation
@@ -243,11 +253,12 @@ void Simulation::simulate(){
             frame++;
             std::cout << "End of frame " << frame << std::endl;
             if (save_sim){
-                saveParticleData();
+                if (Np > 0) saveParticleData();
                 saveForces();
-                if (save_grid && !use_sparse) // TODO: save sparse grid data has not been implemented
+                saveRigidBodies();
+                if (Np > 0 && save_grid && !use_sparse)
                     saveGridData();
-                if (save_avg)
+                if (Np > 0 && save_avg)
                     saveAvgData();
             }
         }
@@ -286,8 +297,17 @@ void Simulation::simulate(){
 
 void Simulation::advanceStep(){
 
-    for (auto& obj: objects) obj->force.setZero();
+    for (auto& obj: objects) obj->clear_forces();
     for (auto& obj: plates) obj->force.setZero();
+
+    if (Np == 0) {
+        dt = max_dt;
+        dt = std::min(dt, frame_dt * (frame + 1) - time);
+        dt = std::min(dt, final_time              - time);
+        dt = std::max(dt, min_dt);
+        moveObjects();
+        return;
+    }
 
     updateDt();
 
@@ -390,10 +410,48 @@ void Simulation::moveObjects(){
             obj->move(dt, frame_dt, time);
         }
         for (auto& obj : objects) {
-            obj->move(time);
+            obj->move(time);           // kinematic objects (e.g. ObjectBox)
+            obj->advance(dt, gravity); // dynamic rigid bodies (e.g. MovableBox); no-op otherwise
+            if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get())) {
+                movable->resolve_static_collisions(objects, dt);
+                movable->resolve_plate_collisions(plates);
+            }
+        }
+        resolveObjectCollisions();
+        // Re-project after object-object correction (may push into a plate or fixed object).
+        for (auto& obj : objects) {
+            if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get())) {
+                movable->resolve_static_collisions(objects);
+                movable->resolve_plate_collisions(plates);
+            }
         }
     } // endif
 } // end moveObjects
+
+void Simulation::resolveObjectCollisions(){
+    // Several passes clear residual penetration from a single Baumgarte step.
+    static constexpr int collision_iterations = 4;
+
+    for (int iter = 0; iter < collision_iterations; ++iter) {
+        for (std::size_t i = 0; i < objects.size(); ++i) {
+            MovableGeneral* a = dynamic_cast<MovableGeneral*>(objects[i].get());
+
+            if (!a) {
+                continue;
+            }
+
+            for (std::size_t j = i + 1; j < objects.size(); ++j) {
+                MovableGeneral* b = dynamic_cast<MovableGeneral*>(objects[j].get());
+
+                if (!b) {
+                    continue;
+                }
+
+                a->collide_with(*b);
+            }
+        }
+    }
+} // end resolveObjectCollisions
 
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////

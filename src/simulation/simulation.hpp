@@ -22,6 +22,7 @@
 
 #include "../objects/object_general.hpp"
 #include "../objects/object_plate.hpp"
+#include "../objects/movable/movable_general.hpp"
 
 
 enum class WetnessTransport { Vertical, Diffuse };
@@ -60,6 +61,7 @@ public:
   bool use_musl = false; // if set to true we use the updated stress in the plasticity projection directly.
   bool use_sparse = false;
   bool calculate_energy = false;
+  bool save_rigid_geometry = true; // per-frame world-space OBJ of all movables (movables_fX.obj)
 
   TV gravity = TV::Zero();
 
@@ -241,6 +243,9 @@ public:
   void computeAvgData(TM& volavg_cauchy, TM& volavg_kirchh, T& Javg);
   void saveParticleData(std::string extra = "");
   void saveForces();
+  void saveRigidBodies();
+  void saveObjectManifest();
+  void resolveObjectCollisions();
   void saveGridData(std::string extra = "");
   void createDirectory();
   void advanceStep();

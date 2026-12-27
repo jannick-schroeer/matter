@@ -43,6 +43,15 @@ public:
     }
 
     bool inside(const TV& X_in) const override {
+        return signed_distance(X_in) <= 0;
+    }
+
+    bool has_signed_distance() const override {
+        return true;
+    }
+
+    // Clamped to the narrow band of the level set
+    T signed_distance(const TV& X_in) const override {
         int dim = X_in.size();
         Eigen::Matrix<T, 3, 1> X;
         X.setZero();
@@ -51,9 +60,7 @@ public:
 
         openvdb::tools::GridSampler<TreeT, openvdb::tools::BoxSampler> interpolator(grid->constTree(), grid->transform());
         openvdb::math::Vec3<T> P(X(0), X(1), X(2));
-        float phi = interpolator.wsSample(P); // this is the signed distance
-
-        return ((T)phi <= 0);
+        return (T)interpolator.wsSample(P);
     }
 
     TV normal(const TV& X_in) const override {

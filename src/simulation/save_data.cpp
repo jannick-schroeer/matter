@@ -3,6 +3,7 @@
 #include "simulation.hpp"
 #include "../../deps/tinyply.h"
 #include "../tools.hpp"
+#include "../objects/movable/movable_general.hpp"
 
 void Simulation::saveParticleData(std::string extra){
 
@@ -478,6 +479,77 @@ void Simulation::saveTiming(){
              << runtime_euler              << "\n"   // 4
              << runtime_defgrad            << "\n";  // 5
     timeFile.close();
+}
+
+void Simulation::saveRigidBodies(){
+
+    std::vector<MovableGeneral*> movables;
+    for (auto& obj : objects){
+        if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get()))
+            movables.push_back(movable);
+    }
+    if (movables.empty())
+        return;
+
+    for (MovableGeneral* movable : movables){
+        std::ofstream outFile;
+        const std::string path = directory + sim_name + "/rigid_" + movable->name + ".csv";
+
+        if (current_time_step == 0) {
+            outFile.open(path, std::ios::trunc);
+            movable->write_rigid_csv_header(outFile);
+        } else {
+            outFile.open(path, std::ios::app);
+        }
+
+        movable->write_rigid_csv_row(outFile, frame, time);
+        outFile.close();
+    }
+
+    if (!save_rigid_geometry)
+        return;
+
+    const std::string obj_path = directory + sim_name + "/movables_f" + std::to_string(frame) + ".obj";
+    std::ofstream obj_file(obj_path);
+    if (!obj_file) {
+        std::cerr << "Could not open movable geometry output: " << obj_path << std::endl;
+        exit = 1;
+        return;
+    }
+    obj_file << std::setprecision(10);
+    int vertex_offset = 0;
+    for (MovableGeneral* movable : movables)
+        movable->write_obj_geometry(obj_file, vertex_offset);
+
+    if (!obj_file) {
+        std::cerr << "Failed while writing movable geometry output: " << obj_path << std::endl;
+        exit = 1;
+    }
+}
+
+void Simulation::saveObjectManifest(){
+    std::vector<MovableGeneral*> movables;
+
+    // Loop over all objects and add them to the manifest
+    for (auto& obj : objects){
+        MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get());
+        if (movable) movables.push_back(movable);
+    }
+
+    if (movables.empty()) return;
+
+    // Write the manifest to a file
+    std::ofstream out(directory + sim_name + "/objects.json");
+    
+    // Manually write the manifest to the file, as we are just writing a array of objects
+    out << "{\n  \"objects\": [\n";
+    for (std::size_t i = 0; i < movables.size(); ++i){
+        movables[i]->write_static_geometry(directory + sim_name);
+        movables[i]->write_manifest_entry(out);
+        if (i + 1 < movables.size()) out << ",";
+        out << "\n";
+    }
+    out << "  ]\n}\n";
 }
 
 void Simulation::saveForces(){
