@@ -23,6 +23,15 @@ public:
 
     virtual TV normal(const TV& X_in) const = 0;
 
+    // Signed distance (negative inside) used for rigid-body contact; only level-set objects have one.
+    virtual bool has_signed_distance() const {
+        return false;
+    }
+
+    virtual T signed_distance(const TV& X_in) const {
+        return std::numeric_limits<T>::max();
+    }
+
     virtual void move(T time) {
         // do nothing by default
     }

@@ -103,7 +103,7 @@ public:
         return rotation * local_point + center_of_mass;
     }
 
-    T signed_distance(const TV& world_point) const {
+    T signed_distance(const TV& world_point) const override {
         return signed_distance_field->sample(world_to_local(world_point));
     }
 
