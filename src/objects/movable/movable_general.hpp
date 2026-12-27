@@ -281,6 +281,116 @@ public:
         }
     }
 
+    // Resolve contacts with fixed level-set objects (e.g. ObjectVdb) using accumulated sequential
+    // impulses at every penetrating corner. delta_time > 0 also corrects the pose, avoiding creep.
+    void resolve_static_collisions(const std::vector<std::unique_ptr<ObjectGeneral>>& objects,
+                                   T delta_time = 0, int iterations = 10) {
+        for (const auto& object_ptr : objects) {
+            const ObjectGeneral& object = *object_ptr;
+            if (!object.has_signed_distance() || dynamic_cast<const MovableGeneral*>(&object)) {
+                continue;
+            }
+
+            std::vector<TV> contact_points, contact_normals;
+
+            for (const TV& corner : get_all_corners()) {
+                if (object.signed_distance(corner) >= (T)0) {
+                    continue;
+                }
+
+                TV corner_normal = object.normal(corner);
+                if (corner_normal.squaredNorm() < (T)1e-20) {
+                    continue;
+                }
+
+                contact_points.push_back(corner);
+                contact_normals.push_back(corner_normal);
+            }
+
+            if (contact_points.empty()) {
+                continue;
+            }
+
+            const TV linear_velocity_before = linear_velocity;
+            const auto angular_velocity_before = angular_velocity;
+
+            const T contact_friction = std::max(friction, object.friction);
+            const bool is_no_slip = object.bc == BC::NoSlip;
+            std::vector<T> accumulated_normal_impulses(contact_points.size(), (T)0);
+            std::vector<TV> accumulated_tangential_impulses(contact_points.size(), TV::Zero());
+
+            for (int iteration = 0; iteration < iterations; ++iteration) {
+                for (std::size_t contact_index = 0; contact_index < contact_points.size(); ++contact_index) {
+                    const TV& contact_point = contact_points[contact_index];
+                    const TV& contact_normal = contact_normals[contact_index];
+                    TV lever_arm = contact_point - center_of_mass;
+
+                    // Normal: stop approach; the accumulated impulse may only push unless NoSlip
+                    T normal_velocity = v_object((T)0, contact_point).dot(contact_normal);
+                    T new_normal_impulse = accumulated_normal_impulses[contact_index]
+                                         - normal_velocity / effective_inv_mass(lever_arm, contact_normal);
+                    if (!is_no_slip) {
+                        new_normal_impulse = std::max(new_normal_impulse, (T)0);
+                    }
+                    apply_impulse((new_normal_impulse - accumulated_normal_impulses[contact_index]) * contact_normal, contact_point);
+                    accumulated_normal_impulses[contact_index] = new_normal_impulse;
+
+                    if (object.bc == BC::SlipFree) {
+                        continue;
+                    }
+
+                    // Tangential: stop slip, within the Coulomb cone for SlipStick
+                    TV contact_velocity = v_object((T)0, contact_point);
+                    TV slip_velocity = contact_velocity - contact_velocity.dot(contact_normal) * contact_normal;
+                    T slip_speed = slip_velocity.norm();
+                    if (slip_speed < (T)1e-14) {
+                        continue;
+                    }
+                    TV slip_direction = slip_velocity / slip_speed;
+                    TV new_tangential_impulse = accumulated_tangential_impulses[contact_index]
+                                              - (slip_speed / effective_inv_mass(lever_arm, slip_direction)) * slip_direction;
+                    T coulomb_limit = contact_friction * std::abs(accumulated_normal_impulses[contact_index]);
+                    if (!is_no_slip && new_tangential_impulse.norm() > coulomb_limit) {
+                        new_tangential_impulse *= coulomb_limit / new_tangential_impulse.norm();
+                    }
+                    apply_impulse(new_tangential_impulse - accumulated_tangential_impulses[contact_index], contact_point);
+                    accumulated_tangential_impulses[contact_index] = new_tangential_impulse;
+                }
+            }
+
+            if (delta_time > (T)0) {
+                const TV linear_velocity_after = linear_velocity;
+                const auto angular_velocity_after = angular_velocity;
+                linear_velocity = linear_velocity_after - linear_velocity_before;
+                angular_velocity = angular_velocity_after - angular_velocity_before;
+                integrate_pose(delta_time);
+                linear_velocity = linear_velocity_after;
+                angular_velocity = angular_velocity_after;
+            }
+
+            // Move along the averaged normal until the deepest corner is out
+            T deepest_penetration = 0;
+            TV deepest_normal = TV::Zero();
+            TV normal_sum = TV::Zero();
+            for (const TV& corner : get_all_corners()) {
+                T corner_distance = object.signed_distance(corner);
+                if (corner_distance >= (T)0) {
+                    continue;
+                }
+                TV corner_normal = object.normal(corner);
+                normal_sum += corner_normal;
+                if (-corner_distance > deepest_penetration) {
+                    deepest_penetration = -corner_distance;
+                    deepest_normal = corner_normal;
+                }
+            }
+            if (deepest_penetration > (T)0 && deepest_normal.squaredNorm() > (T)1e-20) {
+                TV push_direction = normal_sum.norm() > (T)1e-10 ? TV(normal_sum.normalized()) : deepest_normal;
+                center_of_mass += deepest_penetration / std::max(deepest_normal.dot(push_direction), (T)0.5) * push_direction;
+            }
+        }
+    }
+
     T inv_mass() const {
         return (T)1 / mass;
     }

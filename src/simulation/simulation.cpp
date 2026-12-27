@@ -413,13 +413,15 @@ void Simulation::moveObjects(){
             obj->move(time);           // kinematic objects (e.g. ObjectBox)
             obj->advance(dt, gravity); // dynamic rigid bodies (e.g. MovableBox); no-op otherwise
             if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get())) {
+                movable->resolve_static_collisions(objects, dt);
                 movable->resolve_plate_collisions(plates);
             }
         }
         resolveObjectCollisions();
-        // Re-project after object-object correction (may push into a plate).
+        // Re-project after object-object correction (may push into a plate or fixed object).
         for (auto& obj : objects) {
             if (MovableGeneral* movable = dynamic_cast<MovableGeneral*>(obj.get())) {
+                movable->resolve_static_collisions(objects);
                 movable->resolve_plate_collisions(plates);
             }
         }
